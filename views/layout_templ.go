@@ -268,7 +268,7 @@ func base(headOpts ...HeadDataOption) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, " Morten Vistisen. All rights reserved.</p><a class=\"public-text-link uppercase tracking-[0.12em]\" href=\"https://andurel.com\" target=\"_blank\" rel=\"noopener noreferrer\">Built with Andurel</a></div></div></footer><div id=\"flashContainer\" class=\"fixed bottom-4 right-4 z-50 flex max-w-[calc(100%-2rem)] flex-col gap-2\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, " Morten Vistisen. All rights reserved.</p><a class=\"public-text-link uppercase tracking-[0.12em]\" href=\"https://andurel.com\" target=\"_blank\" rel=\"noopener\">Built with Andurel</a></div></div></footer><div id=\"flashContainer\" class=\"fixed bottom-4 right-4 z-50 flex max-w-[calc(100%-2rem)] flex-col gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
