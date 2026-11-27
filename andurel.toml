@@ -1,5 +1,5 @@
 schemaVersion = 1
-version = 'v2.0.0-rc.1'
+version = 'v2.0.0-rc.2'
 
 [project]
   name = 'mortenvistisen'

@@ -1,11 +1,27 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
 import inertia from '@inertiajs/vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+// The runner updates this private file only after Go is listening.
+function andurelReload() {
+  return {
+    name: 'andurel-reload',
+    apply: 'serve' as const,
+    configureServer(server: import('vite').ViteDevServer) {
+      const file = process.env.ANDUREL_VITE_RELOAD_FILE
+      if (!file) return
+      server.watcher.add(file)
+      server.watcher.on('change', (path) => {
+        if (normalizePath(path) === normalizePath(file)) server.ws.send({ type: 'full-reload' })
+      })
+    },
+  }
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [react(), inertia({ ssr: { entry: 'resources/js/ssr.tsx' } }), tailwindcss()],
+  plugins: [react(), inertia({ ssr: { entry: 'resources/js/ssr.tsx' } }), tailwindcss(), andurelReload()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./resources/js', import.meta.url)),

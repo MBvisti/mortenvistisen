@@ -99,7 +99,7 @@ mortenvistisen/
 
 ### Prerequisites
 
-- Go 1.27.3 or higher
+- Go 1.27.4 or higher
 - PostgreSQL database
 - Andurel CLI: `go install github.com/mbvlabs/andurel/v2@v2.0.0-rc.1`
 - The package manager this project uses for the frontend (`pnpm`)
