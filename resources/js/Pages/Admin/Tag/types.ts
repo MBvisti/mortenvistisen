@@ -1,22 +1,5 @@
-export type TagItem = {
-  ID: number
-  CreatedAt: string
-  UpdatedAt: string
-  Title: string
-  ArticleCount: number
-}
+import type { TagItem, EditorialValidationRule, EditorialPagination } from '@/types/payloads'
 
-export type TagValidationRule = {
-  code: string
-  message: string
-  params?: Record<string, unknown>
-}
-
-export type TagValidationRules = Record<string, TagValidationRule[]>
-
-export type TagPagination = {
-  Page: number
-  PageSize: number
-  TotalCount: number
-  TotalPages: number
-}
+export type { TagItem }
+export type TagValidationRules = Record<string, EditorialValidationRule[]>
+export type TagPagination = EditorialPagination

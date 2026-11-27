@@ -1,0 +1,173 @@
+package middleware
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"uuid"
+
+	"mortenvistisen/config"
+	"mortenvistisen/domains"
+	"mortenvistisen/routes"
+
+	"github.com/mbvlabs/andurel/pkg/anduin"
+	"github.com/mbvlabs/andurel/pkg/inertia"
+	"github.com/mbvlabs/andurel/pkg/kiks"
+	"github.com/mbvlabs/andurel/pkg/routing"
+)
+
+// AuthOnly requires a signed-in session whose user still exists and whose
+// session version matches the database. It reloads the user on every request,
+// so a deleted user, a password change or an admin demotion takes effect
+// immediately instead of at cookie expiry. Rejected admin visitors sign in on
+// the admin host; other secondary hosts use the primary sign-in page.
+func AuthOnly(users domains.Users, hosts *routing.Hosts) anduin.Middleware {
+	return func(next anduin.Handler) anduin.Handler {
+		return func(ctx context.Context) error {
+			session, err := kiks.Get[*Session](ctx)
+			if err != nil {
+				return err
+			}
+			if session == nil || !session.IsAuthenticated {
+				return rejectSession(ctx, hosts)
+			}
+
+			userID, err := uuid.Parse(session.UserID)
+			if err != nil {
+				return rejectSession(ctx, hosts)
+			}
+
+			user, err := users.Find(ctx, userID)
+			if err != nil {
+				if errors.Is(err, domains.ErrNotFound) {
+					return rejectSession(ctx, hosts)
+				}
+
+				return err
+			}
+
+			if user.SessionVersion != session.SessionVersion {
+				return rejectSession(ctx, hosts)
+			}
+
+			return next(WithViewer(ctx, user))
+		}
+	}
+}
+
+// AdminOnly runs after AuthOnly, which reloads the current admin flag.
+func AdminOnly(next anduin.Handler) anduin.Handler {
+	return func(ctx context.Context) error {
+		viewer, ok := ViewerFrom(ctx)
+		if !ok || !viewer.IsAdmin {
+			return anduin.Forbidden(errors.New("Administrator access is required."))
+		}
+		return next(ctx)
+	}
+}
+
+// rejectSession clears the invalid cookie before sending the visitor to sign in.
+// A signed-out GET also records where the visitor was headed, so a successful
+// sign-in can send them back (see ConsumeReturnTo).
+func rejectSession(ctx context.Context, hosts *routing.Hosts) error {
+	if err := kiks.Destroy[*Session](ctx); err != nil {
+		return err
+	}
+	if err := rememberReturnTo(ctx); err != nil {
+		return err
+	}
+
+	return inertia.LocationRedirect(ctx, signInURL(ctx, hosts), http.StatusSeeOther)
+}
+
+// rememberReturnTo stores the rejected request's host and path+query. Only GET
+// is stored: a replayed POST, PUT or DELETE is not a page to return to. The
+// sign-in page is never stored, or sign-in would send the visitor back to itself.
+func rememberReturnTo(ctx context.Context) error {
+	request := anduin.Request(ctx)
+	if request == nil || request.Method != http.MethodGet {
+		return nil
+	}
+	if request.URL.Path == routes.SessionNew.Path() {
+		return nil
+	}
+
+	target := request.URL.RequestURI()
+	if !anduin.SafeLocalPath(target) {
+		return nil
+	}
+
+	return kiks.Set(ctx, ReturnTo{
+		Host: anduin.RequestHost(ctx),
+		Path: target,
+	})
+}
+
+// ConsumeReturnTo ends a successful sign-in. It clears the return-target cookie
+// and returns where to send the visitor: the stored page when its path passes
+// anduin.SafeLocalPath and its host is still registered, and fallback otherwise.
+// A primary-host target is a path; any other host gets its absolute URL, so the
+// browser leaves the primary host for that host's origin.
+func ConsumeReturnTo(ctx context.Context, hosts *routing.Hosts, fallback string) (string, error) {
+	target, err := kiks.Get[ReturnTo](ctx)
+	if err != nil {
+		return fallback, err
+	}
+	if err := kiks.Destroy[ReturnTo](ctx); err != nil {
+		return fallback, err
+	}
+
+	if anduin.RequestHost(ctx) == config.HostAdmin && target.Host != config.HostAdmin {
+		return fallback, nil
+	}
+	return returnToLocation(target, hosts, fallback), nil
+}
+
+func returnToLocation(target ReturnTo, hosts *routing.Hosts, fallback string) string {
+	if !anduin.SafeLocalPath(target.Path) {
+		return fallback
+	}
+	if _, ok := hosts.Lookup(target.Host); !ok {
+		return fallback
+	}
+	if target.Host == routing.HostPrimary {
+		return target.Path
+	}
+
+	return hosts.BaseURL(target.Host) + target.Path
+}
+
+// signInURL selects the local admin sign-in or the primary sign-in.
+func signInURL(ctx context.Context, hosts *routing.Hosts) string {
+	if anduin.RequestHost(ctx) == config.HostAdmin {
+		return routes.AdminSessionNew.URL()
+	}
+	if anduin.RequestHost(ctx) == routing.HostPrimary {
+		return routes.SessionNew.URL()
+	}
+
+	return routes.SessionNew.FullURL(hosts)
+}
+
+// Viewer is the database-backed user AuthOnly attached to the request.
+type Viewer struct {
+	ID      uuid.UUID
+	IsAdmin bool
+}
+
+type viewerKey struct{}
+
+// WithViewer attaches the signed-in user loaded by AuthOnly to ctx.
+func WithViewer(ctx context.Context, user domains.User) context.Context {
+	return context.WithValue(ctx, viewerKey{}, Viewer{
+		ID:      user.ID,
+		IsAdmin: user.IsAdmin,
+	})
+}
+
+// ViewerFrom returns the database-backed user AuthOnly attached to ctx.
+func ViewerFrom(ctx context.Context) (Viewer, bool) {
+	viewer, ok := ctx.Value(viewerKey{}).(Viewer)
+
+	return viewer, ok
+}

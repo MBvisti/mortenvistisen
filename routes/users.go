@@ -1,0 +1,92 @@
+package routes
+
+import (
+	"mortenvistisen/config"
+
+	"github.com/mbvlabs/andurel/pkg/routing"
+)
+
+const UserPrefix = "/users"
+
+var AdminSessionNew = routing.NewSimpleRoute("/sign-in", "admin.sessions.new", "", routing.Host(config.HostAdmin), routing.TypeScriptRoute())
+var AdminSessionCreate = routing.NewSimpleRoute("/sign-in", "admin.sessions.create", "", routing.Host(config.HostAdmin), routing.TypeScriptRoute())
+var AdminSessionDestroy = routing.NewSimpleRoute("/sign-out", "admin.sessions.destroy", "", routing.Host(config.HostAdmin), routing.TypeScriptRoute())
+
+var SessionNew = routing.NewSimpleRoute(
+	"/sign-in",
+	"users.new_user_session",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var SessionCreate = routing.NewSimpleRoute(
+	"/sign-in",
+	"users.user_session",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+// SessionDestroy signs the user out. It is registered for DELETE (the Inertia
+// link) and POST (the no-JavaScript form fallback).
+var SessionDestroy = routing.NewSimpleRoute(
+	"/sign-out",
+	"users.destroy_user_session",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var PasswordNew = routing.NewSimpleRoute(
+	"/password/new",
+	"users.new_user_password",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var PasswordCreate = routing.NewSimpleRoute(
+	"/password",
+	"users.user_password",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var PasswordEdit = routing.NewRouteWithToken(
+	"/password/:token/edit",
+	"users.edit_user_password",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var PasswordUpdate = routing.NewSimpleRoute(
+	"/password",
+	"users.update_user_password",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var RegistrationNew = routing.NewSimpleRoute(
+	"/sign-up",
+	"users.new_user_registration",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var RegistrationCreate = routing.NewSimpleRoute(
+	"",
+	"users.user_registration",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var ConfirmationNew = routing.NewSimpleRoute(
+	"/confirmation/new",
+	"users.new_user_confirmation",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)
+
+var ConfirmationCreate = routing.NewSimpleRoute(
+	"/confirmation",
+	"users.user_confirmation",
+	UserPrefix,
+	routing.TypeScriptRoute(),
+)

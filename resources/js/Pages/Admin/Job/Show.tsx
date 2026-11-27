@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
 import { ArrowLeft, Ban, Play, RotateCcw, Trash2 } from 'lucide-react'
 
-import { formatJobDate, jobStateClass, jobStateLabel, type Job } from './types'
+import { formatJobDate, jobStateClass, jobStateLabel } from './types'
+import type { AdminJobShowPageProps } from '@/types/payloads'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,10 +24,6 @@ import { routes } from '@/routes'
 
 const jobShowPollingProps = ['item']
 
-type ShowProps = {
-  item: Job
-}
-
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 border-b py-4 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6">
@@ -36,7 +33,11 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   )
 }
 
-export default function Show({ item }: ShowProps) {
+export default function Show({ item }: AdminJobShowPageProps) {
+  const tags = item.Tags ?? []
+  const errors = item.Errors ?? []
+  const attemptedBy = item.AttemptedBy ?? []
+  const uniqueStates = item.UniqueStates ?? []
   const [activeAction, setActiveAction] = useState<string | null>(null)
 
   function postAction(action: string, url: string) {
@@ -46,7 +47,7 @@ export default function Show({ item }: ShowProps) {
 
   function deleteJob() {
     setActiveAction('delete')
-    router.delete(routes.adminJobDestroy(item.ID), {
+    router.delete(routes.adminJobDestroy.path(item.ID), {
       onFinish: () => setActiveAction(null),
     })
   }
@@ -58,7 +59,7 @@ export default function Show({ item }: ShowProps) {
           <Button
             variant="ghost"
             size="sm"
-            render={<Link href={routes.adminJobIndex()} />}
+            render={<Link href={routes.adminJobIndex.path()} />}
             className="-ml-3 gap-2 self-start"
           >
             <ArrowLeft className="size-4" />
@@ -72,7 +73,7 @@ export default function Show({ item }: ShowProps) {
 
             {item.CanRun ? (
               <Button
-                onClick={() => postAction('run', routes.adminJobRun(item.ID))}
+                onClick={() => postAction('run', routes.adminJobRun.path(item.ID))}
                 disabled={activeAction !== null}
                 className="gap-2"
               >
@@ -100,7 +101,7 @@ export default function Show({ item }: ShowProps) {
                   <AlertDialogFooter>
                     <AlertDialogCancel>Keep current state</AlertDialogCancel>
                     <AlertDialogAction
-                      onClick={() => postAction('restart', routes.adminJobRetry(item.ID))}
+                      onClick={() => postAction('restart', routes.adminJobRetry.path(item.ID))}
                     >
                       Restart job
                     </AlertDialogAction>
@@ -129,7 +130,7 @@ export default function Show({ item }: ShowProps) {
                     <AlertDialogCancel>Keep job</AlertDialogCancel>
                     <AlertDialogAction
                       variant="destructive"
-                      onClick={() => postAction('cancel', routes.adminJobCancel(item.ID))}
+                      onClick={() => postAction('cancel', routes.adminJobCancel.path(item.ID))}
                     >
                       Cancel job
                     </AlertDialogAction>
@@ -191,9 +192,9 @@ export default function Show({ item }: ShowProps) {
               <Detail label="Priority">{item.Priority} <span className="text-muted-foreground">(1 is highest)</span></Detail>
               <Detail label="Attempts"><span className="tabular-nums">{item.Attempt} of {item.MaxAttempts}</span></Detail>
               <Detail label="Tags">
-                {item.Tags.length > 0 ? (
+                {tags.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {item.Tags.map((tag) => <Badge key={tag} variant="secondary">{tag}</Badge>)}
+                    {tags.map((tag) => <Badge key={tag} variant="secondary">{tag}</Badge>)}
                   </div>
                 ) : <span className="text-muted-foreground">None</span>}
               </Detail>
@@ -242,9 +243,9 @@ export default function Show({ item }: ShowProps) {
           <CardHeader>
             <CardTitle>Attempt errors</CardTitle>
             <CardDescription>
-              {item.Errors.length === 0
+              {errors.length === 0
                 ? 'No failures have been recorded.'
-                : `${item.Errors.length} failed attempt${item.Errors.length === 1 ? '' : 's'} recorded.`}
+                : `${errors.length} failed attempt${errors.length === 1 ? '' : 's'} recorded.`}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -261,8 +262,8 @@ export default function Show({ item }: ShowProps) {
         <CardContent>
           <dl>
             <Detail label="Attempted by">
-              {item.AttemptedBy.length > 0
-                ? <span className="break-all font-mono text-xs">{item.AttemptedBy.join(', ')}</span>
+              {attemptedBy.length > 0
+                ? <span className="break-all font-mono text-xs">{attemptedBy.join(', ')}</span>
                 : <span className="text-muted-foreground">No client yet</span>}
             </Detail>
             <Detail label="Unique key">
@@ -271,8 +272,8 @@ export default function Show({ item }: ShowProps) {
                 : <span className="text-muted-foreground">Not unique</span>}
             </Detail>
             <Detail label="Unique states">
-              {item.UniqueStates.length > 0
-                ? item.UniqueStates.map(jobStateLabel).join(', ')
+              {uniqueStates.length > 0
+                ? uniqueStates.map(jobStateLabel).join(', ')
                 : <span className="text-muted-foreground">Not configured</span>}
             </Detail>
           </dl>

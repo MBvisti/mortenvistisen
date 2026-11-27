@@ -1,49 +1,32 @@
-ARG GO_VERSION=1.26.5
-FROM node:24-bookworm-slim AS assets-builder
+ARG NODE_VERSION=24
+ARG GO_VERSION=1.27.3
 
-WORKDIR /usr/src/app
-
-RUN corepack enable && corepack prepare pnpm@11.3.0 --activate
+FROM node:${NODE_VERSION}-bookworm-slim AS frontend
+WORKDIR /app
+RUN npm install --global pnpm@12.16.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-
-ADD https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.2/tailwindcss-linux-x64 ./bin/tailwindcli
-RUN echo "5036c4fb4328e0bcdbb6065c70d8ac9452e0d4c947113a788a8f94fd390425c1  ./bin/tailwindcli" | sha256sum -c - \
-    && chmod +x ./bin/tailwindcli
-COPY css ./css
-COPY resources ./resources
-COPY views ./views
-COPY vite.config.ts tsconfig.json components.json ./
-
-RUN ./bin/tailwindcli -i ./css/base.css -o ./assets/css/style.css --minify \
-    && mkdir -p ./assets/css/files \
-    && cp ./node_modules/@fontsource-variable/noto-sans/files/*-wght-normal.woff2 ./assets/css/files/ \
-    && cp ./node_modules/@fontsource-variable/roboto/files/*-wght-normal.woff2 ./assets/css/files/
+COPY . .
 RUN pnpm build
 
-FROM golang:${GO_VERSION}-bookworm AS builder
-
-WORKDIR /usr/src/app
-
-COPY go.mod go.sum ./
-RUN go mod download && go mod verify
-
-COPY . .
-COPY --from=assets-builder /usr/src/app/assets/css ./assets/css
-COPY --from=assets-builder /usr/src/app/assets/dist ./assets/dist
-
-RUN CGO_ENABLED=0 GOOS=linux go build -v -o /run-app ./cmd/app
-
-FROM debian:bookworm-slim
-
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /run-app /usr/local/bin/run-app
-
+FROM golang:${GO_VERSION}-bookworm AS backend
 WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=frontend /app/assets/dist ./assets/dist
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/app ./cmd/queue ./cmd/ssr ./cmd/migrate
 
+# The web process embeds the Vite build; the SSR process runs its embedded bundle with Node.
+FROM node:${NODE_VERSION}-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=backend /out/app /usr/local/bin/run-app
+COPY --from=backend /out/queue /usr/local/bin/run-queue
+COPY --from=backend /out/ssr /usr/local/bin/run-ssr
+COPY --from=backend /out/migrate /usr/local/bin/run-migrate
+WORKDIR /app
+USER node
+ENV HOST=0.0.0.0
 EXPOSE 8080
-
 CMD ["run-app"]

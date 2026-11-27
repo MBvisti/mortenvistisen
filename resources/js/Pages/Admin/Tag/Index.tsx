@@ -1,7 +1,9 @@
+import type { TagIndexPageProps } from '@/types/payloads'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, router, useForm } from '@inertiajs/react'
 import { Check, Pencil, Search, Trash2, X } from 'lucide-react'
 
+import type { TagPayload } from '@/types/payloads'
 import type { TagItem, TagPagination, TagValidationRules } from './types'
 import {
   AlertDialog,
@@ -34,7 +36,7 @@ import {
 } from '@/components/ui/table'
 import { routes } from '@/routes'
 
-type IndexProps = {
+type IndexProps = TagIndexPageProps & {
   items: TagItem[]
   pagination: TagPagination
   validationRules: TagValidationRules
@@ -46,7 +48,7 @@ function maximumTitleLength(rules: TagValidationRules) {
 }
 
 function pageHref(page: number) {
-  return `${routes.adminTagIndex()}?page=${page}`
+  return `${routes.adminTagIndex.path()}?page=${page}`
 }
 
 function DeleteTag({ item, page }: { item: TagItem; page: number }) {
@@ -91,7 +93,7 @@ function DeleteTag({ item, page }: { item: TagItem; page: number }) {
             variant="destructive"
             disabled={!canDelete}
             onClick={() => router.delete(
-              `${routes.adminTagDestroy(item.ID)}?page=${page}`,
+              `${routes.adminTagDestroy.path(item.ID)}?page=${page}`,
               { preserveScroll: true },
             )}
           >
@@ -104,8 +106,8 @@ function DeleteTag({ item, page }: { item: TagItem; page: number }) {
 }
 
 export default function Index({ items, pagination, validationRules }: IndexProps) {
-  const createForm = useForm({ title: '' })
-  const editForm = useForm({ title: '' })
+  const createForm = useForm<TagPayload>({ title: '' })
+  const editForm = useForm<TagPayload>({ title: '' })
   const [query, setQuery] = useState('')
   const [editingID, setEditingID] = useState<number | null>(null)
   const titleMaxLength = maximumTitleLength(validationRules)
@@ -128,7 +130,7 @@ export default function Index({ items, pagination, validationRules }: IndexProps
 
   function createTag(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    createForm.post(routes.adminTagCreate(), {
+    createForm.post(routes.adminTagCreate.path(), {
       preserveScroll: true,
       onSuccess: () => createForm.reset(),
     })
@@ -148,7 +150,7 @@ export default function Index({ items, pagination, validationRules }: IndexProps
 
   function updateTag(event: FormEvent<HTMLFormElement>, id: number) {
     event.preventDefault()
-    editForm.put(`${routes.adminTagUpdate(id)}?page=${pagination.Page}`, {
+    editForm.put(`${routes.adminTagUpdate.path(id)}?page=${pagination.Page}`, {
       preserveScroll: true,
       onSuccess: cancelEditing,
     })

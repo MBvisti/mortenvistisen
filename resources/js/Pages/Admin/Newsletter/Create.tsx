@@ -1,3 +1,4 @@
+import type { NewsletterCreatePageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { NewsletterForm } from './NewsletterForm'
@@ -9,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type CreateProps = {
+type CreateProps = NewsletterCreatePageProps & {
   validationRules: NewsletterValidationRules
 }
 
@@ -41,7 +42,7 @@ export default function Create({ validationRules }: CreateProps) {
             Create a new draft and prepare it for publication.
           </p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminNewsletterIndex()} />}>
+        <Button variant="outline" render={<Link href={routes.adminNewsletterIndex.path()} />}>
           Back to newsletters
         </Button>
       </header>
@@ -49,14 +50,14 @@ export default function Create({ validationRules }: CreateProps) {
       <NewsletterForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminNewsletterIndex()}
+        cancelHref={routes.adminNewsletterIndex.path()}
         submitLabel="Create newsletter"
         processingLabel="Creating..."
         existingImageURL=""
         existingMetaImageURL=""
         onSubmit={() => {
           form.transform(toNewsletterMultipartData)
-          form.post(routes.adminNewsletterCreate(), { forceFormData: true })
+          form.post(routes.adminNewsletterCreate.path(), { forceFormData: true })
         }}
       />
     </main>

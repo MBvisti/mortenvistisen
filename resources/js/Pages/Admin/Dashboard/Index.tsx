@@ -19,40 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { routes } from '@/routes'
-
-type DashboardStats = {
-  Subscribers: number
-  Articles: number
-  Newsletters: number
-}
-
-type Subscriber = {
-  ID: number
-  UpdatedAt: string
-  Email: string
-  IsVerified: boolean
-}
-
-type Article = {
-  ID: number
-  UpdatedAt: string
-  Published: boolean
-  Title: string
-}
-
-type Newsletter = {
-  ID: number
-  UpdatedAt: string
-  Title: string
-  IsPublished: boolean
-}
-
-type IndexProps = {
-  stats: DashboardStats
-  subscribers: Subscriber[]
-  articles: Article[]
-  newsletters: Newsletter[]
-}
+import type { AdminDashboardPageProps } from '@/types/payloads'
 
 const dateFormatter = new Intl.DateTimeFormat('en', {
   day: 'numeric',
@@ -111,7 +78,10 @@ function EmptyRow({ columns, label }: { columns: number; label: string }) {
   )
 }
 
-export default function Index({ stats, subscribers, articles, newsletters }: IndexProps) {
+export default function Index({ stats, subscribers: subscriberItems, articles: articleItems, newsletters: newsletterItems }: AdminDashboardPageProps) {
+  const subscribers = subscriberItems ?? []
+  const articles = articleItems ?? []
+  const newsletters = newsletterItems ?? []
   const statCards = [
     { label: 'Subscribers', value: stats.Subscribers },
     { label: 'Articles', value: stats.Articles },
@@ -147,7 +117,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
             <CardDescription>The five most recently updated subscribers.</CardDescription>
             <CardAction>
               <Link
-                href={routes.adminSubscriberIndex()}
+                href={routes.adminSubscriberIndex.path()}
                 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground"
               >
                 View all
@@ -170,7 +140,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
                   subscribers.map((subscriber) => (
                     <ClickableRow
                       key={subscriber.ID}
-                      href={routes.adminSubscriberShow(subscriber.ID)}
+                      href={routes.adminSubscriberShow.path(subscriber.ID)}
                       label={`View subscriber ${subscriber.Email}`}
                     >
                       <TableCell className="pl-8 font-medium text-foreground">
@@ -201,7 +171,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
             <CardDescription>The five most recently updated articles.</CardDescription>
             <CardAction>
               <Link
-                href={routes.adminArticleIndex()}
+                href={routes.adminArticleIndex.path()}
                 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground"
               >
                 View all
@@ -224,7 +194,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
                   articles.map((article) => (
                     <ClickableRow
                       key={article.ID}
-                      href={routes.adminArticleShow(article.ID)}
+                      href={routes.adminArticleShow.path(article.ID)}
                       label={`View article ${article.Title}`}
                     >
                       <TableCell className="max-w-72 truncate pl-8 font-medium text-foreground">
@@ -255,7 +225,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
             <CardDescription>The five most recently updated newsletters.</CardDescription>
             <CardAction>
               <Link
-                href={routes.adminNewsletterIndex()}
+                href={routes.adminNewsletterIndex.path()}
                 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground"
               >
                 View all
@@ -278,7 +248,7 @@ export default function Index({ stats, subscribers, articles, newsletters }: Ind
                   newsletters.map((newsletter) => (
                     <ClickableRow
                       key={newsletter.ID}
-                      href={routes.adminNewsletterShow(newsletter.ID)}
+                      href={routes.adminNewsletterShow.path(newsletter.ID)}
                       label={`View newsletter ${newsletter.Title}`}
                     >
                       <TableCell className="max-w-72 truncate pl-8 font-medium text-foreground">

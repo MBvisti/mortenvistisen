@@ -1,39 +1,10 @@
-import type { TagItem } from '../Tag/types'
+import type { ArticleItem, ArticlePayload, EditorialValidationRule, EditorialPagination, EditorialFilters } from '@/types/payloads'
 
-export type ArticleItem = {
-  ID: number
-  CreatedAt: string
-  UpdatedAt: string
-  FirstPublishedAt: string
-  Published: boolean
-  Title: string
-  Excerpt: string
-  MetaTitle: string
-  MetaDescription: string
-  Slug: string
-  ImageLink: string
-  MetaImageLink: string
-  ReadTime: number
-  Content: string
-  Tags: TagItem[]
-}
-
-export type ArticleFormData = {
-  published: boolean
-  title: string
-  excerpt: string
-  metaTitle: string
-  metaDescription: string
-  slug: string
-  cover: File | null
-  removeCover: boolean
-  metaImage: File | null
-  removeMetaImage: boolean
-  readTime: number
-  content: string
-  tagIds: number[]
-  newTags: string[]
-}
+export type { ArticleItem }
+export type ArticleFormData = Omit<ArticlePayload, 'tagIds' | 'newTags'> & { tagIds: number[]; newTags: string[]; cover: File | null; metaImage: File | null }
+export type ArticleValidationRules = Record<string, EditorialValidationRule[]>
+export type ArticlePagination = EditorialPagination
+export type ArticleFilters = EditorialFilters
 
 export function toArticleMultipartData(data: ArticleFormData) {
   const { cover, metaImage, ...payload } = data
@@ -43,25 +14,6 @@ export function toArticleMultipartData(data: ArticleFormData) {
     cover,
     metaImage,
   }
-}
-
-export type ValidationRule = {
-  code: string
-  message: string
-  params?: Record<string, unknown>
-}
-
-export type ArticleValidationRules = Record<string, ValidationRule[]>
-
-export type ArticlePagination = {
-  Page: number
-  PageSize: number
-  TotalCount: number
-  TotalPages: number
-}
-
-export type ArticleFilters = {
-  Status: string
 }
 
 const dateFormatter = new Intl.DateTimeFormat('en', {

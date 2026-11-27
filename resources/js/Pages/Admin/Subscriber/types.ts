@@ -1,35 +1,3 @@
-export type SubscriberItem = {
-  ID: number
-  CreatedAt: string
-  UpdatedAt: string
-  Email: string
-  SubscribedAt: string
-  Referer: string
-  IsVerified: boolean
-}
-
-export type SubscriberFormData = {
-  email: string
-  subscribedAt: string
-  referer: string
-  isVerified: boolean
-}
-
-export type ValidationRule = {
-  code: string
-  message: string
-  params?: Record<string, unknown>
-}
-
-export type SubscriberValidationRules = Record<string, ValidationRule[]>
-
-export type SubscriberPagination = {
-  Page: number
-  PageSize: number
-  TotalCount: number
-  TotalPages: number
-}
-
 const dateFormatter = new Intl.DateTimeFormat('en', {
   day: 'numeric',
   month: 'short',

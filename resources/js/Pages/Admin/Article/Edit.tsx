@@ -1,3 +1,4 @@
+import type { ArticleEditPageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { ArticleForm } from './ArticleForm'
@@ -11,7 +12,7 @@ import type { TagItem } from '../Tag/types'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type EditProps = {
+type EditProps = ArticleEditPageProps & {
   item: ArticleItem
   validationRules: ArticleValidationRules
   tagOptions: TagItem[]
@@ -47,7 +48,7 @@ export default function Edit({ item, validationRules, tagOptions }: EditProps) {
           </h1>
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminArticleShow(item.ID)} />}>
+        <Button variant="outline" render={<Link href={routes.adminArticleShow.path(item.ID)} />}>
           View article
         </Button>
       </header>
@@ -56,14 +57,14 @@ export default function Edit({ item, validationRules, tagOptions }: EditProps) {
         form={form}
         validationRules={validationRules}
         tagOptions={tagOptions}
-        cancelHref={routes.adminArticleShow(item.ID)}
+        cancelHref={routes.adminArticleShow.path(item.ID)}
         submitLabel="Save changes"
         processingLabel="Saving..."
         existingImageURL={String(item.ImageLink ?? '')}
         existingMetaImageURL={String(item.MetaImageLink ?? '')}
         onSubmit={() => {
           form.transform(toArticleMultipartData)
-          form.put(routes.adminArticleUpdate(item.ID), { forceFormData: true })
+          form.put(routes.adminArticleUpdate.path(item.ID), { forceFormData: true })
         }}
       />
     </main>

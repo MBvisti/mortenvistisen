@@ -1,3 +1,4 @@
+import type { ProjectCreatePageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { ProjectForm } from './ProjectForm'
@@ -5,7 +6,7 @@ import { toProjectMultipartData, type ProjectFormData, type ProjectValidationRul
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type CreateProps = {
+type CreateProps = ProjectCreatePageProps & {
   validationRules: ProjectValidationRules
 }
 
@@ -39,7 +40,7 @@ export default function Create({ validationRules }: CreateProps) {
             Create a new draft and prepare it for publication.
           </p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminProjectIndex()} />}>
+        <Button variant="outline" render={<Link href={routes.adminProjectIndex.path()} />}>
           Back to projects
         </Button>
       </header>
@@ -47,14 +48,14 @@ export default function Create({ validationRules }: CreateProps) {
       <ProjectForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminProjectIndex()}
+        cancelHref={routes.adminProjectIndex.path()}
         submitLabel="Create project"
         processingLabel="Creating..."
         existingImageURL=""
         existingMetaImageURL=""
         onSubmit={() => {
           form.transform(toProjectMultipartData)
-          form.post(routes.adminProjectCreate(), { forceFormData: true })
+          form.post(routes.adminProjectCreate.path(), { forceFormData: true })
         }}
       />
     </main>

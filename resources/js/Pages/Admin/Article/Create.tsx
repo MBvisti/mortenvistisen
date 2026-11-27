@@ -1,3 +1,4 @@
+import type { ArticleCreatePageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { ArticleForm } from './ArticleForm'
@@ -10,7 +11,7 @@ import type { TagItem } from '../Tag/types'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type CreateProps = {
+type CreateProps = ArticleCreatePageProps & {
   validationRules: ArticleValidationRules
   tagOptions: TagItem[]
 }
@@ -45,7 +46,7 @@ export default function Create({ validationRules, tagOptions }: CreateProps) {
             Create a new draft and prepare it for publication.
           </p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminArticleIndex()} />}>
+        <Button variant="outline" render={<Link href={routes.adminArticleIndex.path()} />}>
           Back to articles
         </Button>
       </header>
@@ -54,14 +55,14 @@ export default function Create({ validationRules, tagOptions }: CreateProps) {
         form={form}
         validationRules={validationRules}
         tagOptions={tagOptions}
-        cancelHref={routes.adminArticleIndex()}
+        cancelHref={routes.adminArticleIndex.path()}
         submitLabel="Create article"
         processingLabel="Creating..."
         existingImageURL=""
         existingMetaImageURL=""
         onSubmit={() => {
           form.transform(toArticleMultipartData)
-          form.post(routes.adminArticleCreate(), { forceFormData: true })
+          form.post(routes.adminArticleCreate.path(), { forceFormData: true })
         }}
       />
     </main>

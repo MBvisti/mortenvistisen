@@ -30,7 +30,7 @@
 	--tw-prose-td-borders: #2f3a37;
 }
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, :root:has(.admin-theme) *));
 
 html {
 	scroll-behavior: smooth;
@@ -51,7 +51,7 @@ body {
 }
 
 @source "./views";
-@source "./resources/js";
+@source "../resources/js";
 
 :root {
 	--background: oklch(1 0 0);
@@ -88,7 +88,11 @@ body {
 	--sidebar-ring: oklch(0.708 0 0);
 }
 
+/* The admin marker is rendered with its layout, so portals inherit the same
+   tokens without changing the public site or waiting for a client effect. */
+:root:has(.admin-theme),
 .dark {
+	color-scheme: dark;
 	--background: oklch(0.145 0 0);
 	--foreground: oklch(0.985 0 0);
 	--card: oklch(0.205 0 0);

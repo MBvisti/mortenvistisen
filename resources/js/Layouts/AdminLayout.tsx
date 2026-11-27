@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { routes } from '@/routes'
+import { FlashMessages, type FlashMessage } from './Layout'
 
 type AdminLayoutProps = {
   children: ReactNode
@@ -44,24 +45,23 @@ type NavigationItem = {
   icon: LucideIcon
 }
 
-const navigation: NavigationItem[] = [
-  { label: 'Home', href: routes.adminDashboardIndex(), icon: House },
-  { label: 'Articles', href: routes.adminArticleIndex(), icon: Newspaper },
-  { label: 'Newsletters', href: routes.adminNewsletterIndex(), icon: Mail },
-  { label: 'Jobs', href: routes.adminJobIndex(), icon: ListTodo },
-  { label: 'Projects', href: routes.adminProjectIndex(), icon: FolderKanban },
-  { label: 'Subscribers', href: routes.adminSubscriberIndex(), icon: Users },
-  { label: 'Tags', href: routes.adminTagIndex(), icon: Tags },
-]
-
 function AdminSidebar() {
   const { url } = usePage()
   const pathname = url.split('?')[0]
+  const navigation: NavigationItem[] = [
+    { label: 'Home', href: routes.adminDashboardIndex.path(), icon: House },
+    { label: 'Articles', href: routes.adminArticleIndex.path(), icon: Newspaper },
+    { label: 'Newsletters', href: routes.adminNewsletterIndex.path(), icon: Mail },
+    { label: 'Jobs', href: routes.adminJobIndex.path(), icon: ListTodo },
+    { label: 'Projects', href: routes.adminProjectIndex.path(), icon: FolderKanban },
+    { label: 'Subscribers', href: routes.adminSubscriberIndex.path(), icon: Users },
+    { label: 'Tags', href: routes.adminTagIndex.path(), icon: Tags },
+  ]
 
   function isActive(href: string) {
     return (
       pathname === href ||
-      (href !== routes.adminDashboardIndex() && pathname.startsWith(`${href}/`))
+      (href !== routes.adminDashboardIndex.path() && pathname.startsWith(`${href}/`))
     )
   }
 
@@ -113,7 +113,7 @@ function AdminSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Log out"
-              render={<Link href={routes.sessionDestroy()} method="delete" as="button" />}
+              render={<Link href={routes.adminSessionDestroy.path()} method="delete" as="button" />}
             >
               <LogOut />
               <span>Log out</span>
@@ -127,9 +127,11 @@ function AdminSidebar() {
 }
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
+  const page = usePage()
+  const flashes = Array.isArray(page.flash) ? (page.flash as FlashMessage[]) : []
   return (
     <TooltipProvider>
-      <SidebarProvider className="h-svh min-h-0 overflow-hidden">
+      <SidebarProvider className="admin-theme h-svh min-h-0 overflow-hidden">
         <AdminSidebar />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
           <header className="flex h-16 shrink-0 items-center border-b border-border px-3">
@@ -138,6 +140,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           <div className="min-h-0 flex-1 overflow-auto">{children}</div>
         </SidebarInset>
       </SidebarProvider>
+      <FlashMessages flashes={flashes} />
     </TooltipProvider>
   )
 }

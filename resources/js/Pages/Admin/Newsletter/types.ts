@@ -1,30 +1,9 @@
-export type NewsletterItem = {
-  ID: number
-  CreatedAt: string
-  UpdatedAt: string
-  Title: string
-  Slug: string
-  MetaTitle: string
-  MetaDescription: string
-  IsPublished: boolean
-  ReleasedAt: string
-  ImageLink: string
-  MetaImageLink: string
-  Content: string
-}
+import type { NewsletterItem, NewsletterPayload, EditorialValidationRule, EditorialPagination } from '@/types/payloads'
 
-export type NewsletterFormData = {
-  title: string
-  slug: string
-  metaTitle: string
-  metaDescription: string
-  isPublished: boolean
-  cover: File | null
-  removeCover: boolean
-  metaImage: File | null
-  removeMetaImage: boolean
-  content: string
-}
+export type { NewsletterItem }
+export type NewsletterFormData = NewsletterPayload & { cover: File | null; metaImage: File | null }
+export type NewsletterValidationRules = Record<string, EditorialValidationRule[]>
+export type NewsletterPagination = EditorialPagination
 
 export function toNewsletterMultipartData(data: NewsletterFormData) {
   const { cover, metaImage, ...payload } = data
@@ -34,21 +13,6 @@ export function toNewsletterMultipartData(data: NewsletterFormData) {
     cover,
     metaImage,
   }
-}
-
-export type ValidationRule = {
-  code: string
-  message: string
-  params?: Record<string, unknown>
-}
-
-export type NewsletterValidationRules = Record<string, ValidationRule[]>
-
-export type NewsletterPagination = {
-  Page: number
-  PageSize: number
-  TotalCount: number
-  TotalPages: number
 }
 
 const dateFormatter = new Intl.DateTimeFormat('en', {

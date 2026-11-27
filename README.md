@@ -1,92 +1,209 @@
-# mortenvistisen
+# Morten Vistisen
 
-A full-stack web application built with [Andurel](https://github.com/mbvlabs/andurel), a Rails-like web framework for Go that prioritizes development speed.
+A Go application built with [Andurel](https://github.com/mbvlabs/andurel), a space-grade framework for humans and agents.
+
+The app is ordinary Go you own: `domains/` for business logic and persistence, `services/` for application logic, `handlers/` for HTTP, `routes/` for route data, and `middleware/` for app HTTP concerns. The HTTP layer is `net/http` through `github.com/mbvlabs/andurel/pkg/anduin`; the frontend is Inertia (react) + Vite. There is no Echo, no Fx, no server-rendered template pages, and no Datastar pages.
+
+## Upgrade an existing blog database
+
+`migrations/00001`–`00022` are the original blog migrations, with their original
+filenames and contents. A new database runs all migrations in order. A database
+with the original Goose history at version 22 runs only `00023` (River) and
+`00024` (identity). Do not run this sequence against a database that already
+applied the **unmodified V2 scaffold**: its versions 7–9 describe a different
+schema.
+
+1. Back up the original database and verify the upgrade against a disposable
+   restore first. Stop the old web and queue processes for the cutover.
+2. Point the V2 `DB_*` settings at the existing database and run
+   `andurel db migrate up` (or the built `cmd/migrate` process).
+3. Carry over `PEPPER` and `TOKEN_SIGNING_KEY` to keep existing passwords and
+   outstanding password resets usable. The V2 cookie format is different;
+   users must sign in again. An unverified user can sign in to request a fresh
+   verification code. Existing admin flags are retained.
+4. Start the V2 app, queue worker, and SSR sidecar. Configure `EMAIL_PROVIDER=ses`
+   for AWS SES, `R2_*` for media uploads and cleanup, and both
+   `API_BASIC_AUTH_*` settings for the article metadata API. See `.env.example`.
+
+As in the source app, the article publication email's unsubscribe destination
+is a placeholder. Replace it with a working unsubscribe flow before sending
+publication emails to a real list.
+
+### Fly.io
+
+`fly.toml` defines the `mortenvistisen` app with public web and private queue
+and SSR processes. Stage `DATABASE_MIGRATION_URL` as a Fly secret before
+deploying. Use a direct PostgreSQL URL for the same database as `DB_*`, with
+a role that can run migrations. Fly runs `/usr/local/bin/run-migrate` before
+rollout; a missing URL or a failed migration blocks the release. Web and queue
+connections continue to use `DB_*`.
+
+On the first deploy, start the SSR process before the web process because
+`/api/ready` checks SSR. After staging the secrets, use the same two-step
+deploy as `mbvlabs`: deploy the `ssr` process group with `--no-public-ips`
+and `--skip-release-command`, then deploy the full app to run migrations and
+start web and queue. Rehearse the database upgrade before that full deploy.
+
+Before changing public DNS from the old site to Fly, set `HOST_PRIMARY` and the
+readiness check's `Host` in `fly.toml` to `mortenvistisen.com`. Verify HTTPS on
+the apex and configure `www.mortenvistisen.com` to permanently redirect to
+the apex, preserving the path and query. The `www` host must complete TLS
+before it can serve a redirect; verify `https://www.mortenvistisen.com/robots.txt`
+redirects to the working apex endpoint instead of returning a Cloudflare 526.
+Verify that the homepage canonical, asset URLs, and sitemap use the apex
+and submit a fresh crawl after the cutover.
+
+The admin runs at `https://admin.mortenvistisen.com/`. Before enabling that
+hostname in production, add it to the Fly app's certificates, follow
+`fly certs setup admin.mortenvistisen.com --app mortenvistisen` for the DNS
+records, and verify HTTPS. Sign in on the admin hostname; sessions are not
+shared with the public site. The apex `/admin` URLs return 404 without a
+redirect. In development, open `http://admin.localhost:3000/` with the default
+`andurel run` proxy settings.
 
 ## Project Structure
 
 ```
 mortenvistisen/
-├── assets/              # Static assets (compiled CSS, images)
-├── bin/                 # Command-line tools
-│   ├── app              # Main application binary
-│   ├── console          # Database console
-│   ├── migration        # Migration runner
-│   └── shadowfax        # Development server
-├── cmd/                 # Command entry points
-│   └── app/             # Main web application
-├── clients/             # External service clients
-├── config/              # Application configuration
-├── controllers/         # HTTP request handlers
-├── css/                 # Source CSS files (Tailwind wrappers + theme)
-├── examples/
-│   └── html/            # Copy/paste HTML snippets with Datastar attributes
-├── database/
-│   └── migrations/      # SQL migration files
-├── email/               # Email templates and sending
-├── models/              # Data models and business logic
-├── queue/               # Background job processing
-│   ├── jobs/            # Job definitions
-│   └── workers/         # Worker implementations
-├── router/              # Routes and middleware
-│   ├── routes/          # Route definitions
-│   ├── cookies/         # Session helpers
-│   └── middleware/      # Custom middleware
-├── pkg/
-│ 	└──telemetry/        # Observability (logs, traces, metrics)
-├── views/               # Templ templates
-├── .env.example         # Example environment configuration
-└── go.mod               # Go dependencies
+├── app/                  # Composition root: New owns Handler + Server, NewQueue owns workers
+├── assets/               # Embedded files, including the Vite build in assets/dist
+├── cmd/                  # Process entry points
+│   ├── app/              # Web process (calls app.New)
+│   ├── queue/            # Queue process
+│   ├── ssr/              # Inertia SSR process (production)
+│   ├── migrate/          # Apply pending SQL migrations
+│   └── seeds/            # Database seeding
+├── config/               # Application configuration
+├── css/                  # Source CSS files (Tailwind wrappers + theme)
+├── domains/              # Business logic + persistence (SQL colocated per domain)
+│   ├── errors.go         # Shared domain vocabulary (ErrNotFound, ErrConflict)
+│   └── internal/queries/ # narsilc output (imported only by domains/**)
+├── emails/               # Go email structs and React Email components, committed text/template bodies
+├── handlers/             # HTTP handlers, one flat package
+├── middleware/           # App HTTP policy and the session definition
+├── migrations/           # SQL migration files
+├── payloads/             # Page props and request bodies emitted to resources/js/types/payloads.ts
+├── queue/                # Workers, periodic jobs and their registration
+│   └── jobs/             # Job argument types
+├── resources/            # Inertia root document + JS app
+│   ├── root.html         # Inertia root document (html/template)
+│   └── js/               # Inertia Pages, Layouts, generated routes.ts and types/; create Components/ as needed
+├── routes/               # Route data (names, paths, URL builders)
+├── seeds/                # Database seed definitions
+├── services/             # Application logic (cross-domain orchestration)
+├── .env.example          # Example environment configuration
+└── go.mod                # Go dependencies
 ```
 
 ## Quick Start
 
 ### Prerequisites
 
-- Go 1.24.4 or higher
+- Go 1.27.3 or higher
 - PostgreSQL database
-- Andurel CLI: `go install github.com/mbvlabs/andurel@latest`
+- Andurel CLI: `go install github.com/mbvlabs/andurel/v2@v2.0.0-rc.1`
+- The package manager this project uses for the frontend (`pnpm`)
+
+`andurel new` is offline: it writes files, installs no dependencies, and needs
+no database. The steps below are the same ones `andurel new` prints and
+`andurel new --help` documents.
+
+Use `andurel --version` to identify the installed CLI, including outside a
+project. Inside a project, `andurel inspect project --json` also reports the
+CLI version alongside project configuration.
+
+Development seeds create demo accounts with known passwords; they are not
+production administrator provisioning. Never run these seeds against production
+or a shared database containing real data. Provision production administrators
+through an application-specific, secure workflow instead.
 
 ### Setup
 
-1. **Configure environment**
+1. **Install project tools and frontend dependencies**
+   ```bash
+   andurel tool sync        # downloads the binaries pinned in andurel.lock
+   pnpm install            # installs the Inertia frontend dependencies
+   ```
+
+2. **Configure the environment**
    ```bash
    cp .env.example .env
-   # Edit .env with your configuration
+   # Edit .env and set the required values (the file names every key it needs)
    ```
+   A `.env` file is not required when the same values are exported in the
+   process environment; exported values always win over `.env`.
 
-2. **Create database**
+3. **Create the database if it does not exist, then migrate**
    ```bash
-   createdb mortenvistisen_development
+   andurel db create        # only if the database does not exist yet
+   andurel db migrate up
    ```
 
-3. **Run migrations**
+4. **Validate the setup**
    ```bash
-   andurel migration up
+   andurel doctor           # configuration, Inertia SSR readiness, go vet and go mod tidy, generated code
    ```
 
-4. **Start the development server**
+5. **Start the development server**
    ```bash
    andurel run
    ```
 
-Your application is now running at `http://localhost:8080` with live reload for Go, Templ, and CSS changes!
+6. **Verify the project**
+   ```bash
+   andurel verify
+   andurel verify --with-tests   # also runs go test ./... (DB tests need Docker)
+   ```
+
+Open `http://localhost:3000` for the `andurel run` proxy. Set `HOST_PRIMARY`
+to the browser-facing host and port if you change `PROXY_PORT`; `PORT` is the
+upstream Go process port. If you run the Go app directly without the proxy,
+set `HOST_PRIMARY` to the Go process's browser-facing address instead. The
+admin routes enforce both a valid session and the current admin flag.
+
+## Dependencies, Lockfile, And Agent Skill
+This project pins its dependencies with the selected package manager's
+lockfile. `andurel new` does not ship a lockfile: the first install generates
+it, so it can never be stale.
+
+- Commit the lockfile (`pnpm-lock.yaml`) with the project. Never add it to `.gitignore`.
+- CI and production installs use the frozen/immutable mode:
+  ```bash
+  pnpm install --frozen-lockfile
+  ```
+- After changing `package.json`, run `pnpm install` locally, verify the app, and commit the updated lockfile in the same change.
+- Supported package manager: `pnpm`. Pin the version your team and CI use (for example with `corepack prepare pnpm@<version> --activate`, or the version baked into your CI image) and update the lockfile whenever you change that pin.
+
+Build output stays out of git: `bin/`, `dist/` (including `assets/dist`),
+`node_modules/`, `.env`, `tmp/`, and the local SQLite file are ignored.
+
+`andurel new` installs the bundled Andurel agent skill only when you pass
+`--harness`, for example `andurel new myapp --harness claude` (harnesses:
+codex, claude, pi, opencode, crush). Without it, install the skill explicitly:
+
+```bash
+andurel skill install --harness claude   # replace claude with your harness
+```
+
+The installed skill files (`./.claude/skills/andurel`, `./.opencode/skills/andurel`, and the
+other harness directories) are project-local references and are intended to be
+committed with the project, so agents read the same guidance in every checkout.
+Secrets, `.env`, caches, and build output stay ignored.
 
 ## Available Commands
 
 ### Development Server
 
 ```bash
-# Run development server with hot reload for Go, Templ, and CSS
+# Run development server with hot reload for Go, the root document, CSS, and Vite
 andurel run
 ```
-
-This orchestrates Air (Go), Templ watch, and Tailwind CSS compilation.
 
 ### Database Console
 
 ```bash
 # Open interactive database console
-andurel app console
+andurel db console
 ```
 
 Provides a SQL console connected to your database for ad-hoc queries and exploration.
@@ -95,41 +212,137 @@ Provides a SQL console connected to your database for ad-hoc queries and explora
 
 ```bash
 # Create a new migration
-andurel migration new create_users_table
+andurel generate migration create_users_table
 
 # Run all pending migrations
-andurel migration up
+andurel db migrate up
 
 # Rollback last migration
-andurel migration down
+andurel db migrate down
 
 # Rollback to specific version
-andurel migration down-to [version]
+andurel db migrate down-to [version]
 
 # Apply up to specific version
-andurel migration up-to [version]
+andurel db migrate up-to [version]
 
 # Reset database (rollback all, then reapply)
-andurel migration reset
+andurel db migrate reset
 
 # Fix migration version gaps
-andurel migration fix
+andurel db migrate fix
 ```
+
+Development uses `andurel db migrate` (goose CLI against `migrations/` on disk). To apply the same embedded SQL that tests use, build and run `cmd/migrate`. It only applies pending migrations. It is a one-shot process: run it, then start `cmd/app` / `cmd/queue`. Do not call it from application start.
+
+```bash
+go build -o migrate ./cmd/migrate
+./migrate
+```
+
+## Build And Deploy
+
+`andurel build` compiles every process in `cmd/` that has a `main` package,
+except `seeds` and the `emails` preview tool, into `dist/`: `app`, `queue`,
+`migrate`, and `ssr` (when Inertia is configured). Client assets and the SSR bundle are embedded in the binaries.
+
+```bash
+andurel build
+andurel build --version 1.2.3 --only app,migrate
+andurel build --json
+```
+
+`--only` narrows the process list, and `--json` emits an artifact manifest with
+each binary's path, size, and version.
+
+Production runs `dist/migrate` once, then `dist/ssr`, then `dist/app` and
+`dist/queue`. Every process reads the same environment. Read
+`andurel patterns show deploy` for the start order, the variables each process
+needs, the app `/api/health` (liveness) and `/api/ready` (readiness) endpoints,
+the SSR sidecar `/health` endpoint, and why `INERTIA_SSR_FAIL_FAST=true` belongs
+in production.
+
+`GET /api/health` is liveness: it answers 200 while the process runs and checks
+nothing else, so a database outage does not make the orchestrator restart the
+web process. `GET /api/ready` is readiness and answers 200
+`{"status":"ready"}` only when the database answers and a required Inertia SSR
+sidecar is healthy; otherwise it answers 503
+`{"status":"unready","reason":"..."}` with a stable reason
+(`database_unavailable`, or `unavailable` for a required sidecar that is down),
+so a load balancer or orchestrator can hold traffic until the process can
+really serve a page. Readiness recovers by itself when the sidecar comes back.
+
+## Patterns, Sync, And Inspect
+
+`andurel patterns` prints reference code, placement rules, and a "definition of done" checklist. It is read-only — you write every file.
+
+```bash
+# Read the pattern for a layer, then write the code yourself
+andurel patterns list
+andurel patterns show domain
+andurel patterns show service
+andurel patterns show handler
+andurel patterns show route
+andurel patterns show middleware
+andurel patterns show page
+andurel patterns show composition
+andurel patterns show provider-client
+andurel patterns show frontend-staging
+andurel patterns show atomic-seed
+andurel patterns show test-domain
+andurel patterns show test-service
+andurel patterns show test-handler
+andurel patterns show test-middleware
+```
+
+Refresh derived files from their source of truth:
+
+```bash
+andurel sync queries --json
+andurel sync emails --json
+andurel sync routes --json
+andurel sync payloads --json
+```
+
+`andurel sync payloads` emits every exported struct declared in `payloads/` to
+`resources/js/types/payloads.ts` and follows nested named structs inside that
+package. Keep payload fields to standard-library types, `time`, and
+the stdlib `uuid` package the scaffold imports (`"uuid"`): `payloads/` may not import application packages, so
+handlers import `payloads` for page props and request bodies instead of
+defining them inline.
+
+Inspect the project shape without changing it:
+
+```bash
+andurel inspect project --json
+andurel inspect handlers --json
+andurel inspect domains --json
+andurel inspect routes --json
+andurel commands --json
+andurel commands --check
+```
+
+Verify everything before you ship:
+
+```bash
+andurel verify
+```
+
+`andurel verify` runs the setup preflight, formatting, `go fix`, `go vet`, the typed layer rules, the frontend stage (the `typecheck` script and the route-usage rule), the generated-code drift stage, and the content stage (`andurel.content.toml`, skipped when none is declared). `andurel verify --help` lists each rule. Violations come with a `fix`; a failed run exits 9. Pass `--with-tests` to also run `go test ./...`.
 
 ## How-To Guides
 
-### Generate a New Resource
+### Add A Domain
 
-The Andurel generator creates complete CRUD resources with models, controllers, views, and routes.
+A domain owns its entity and its SQL. The Go type is the source of truth; SQL and generated queries follow it (type-driven by default).
 
-**Prerequisites**: You need a database table first. Create a migration:
+**1. Create and apply the migration**
 
 ```bash
-# 1. Create a migration for your table
-andurel migration new create_products_table
+andurel generate migration create_products_table
 ```
 
-Edit the generated migration file in `database/migrations/` to define your table schema:
+Edit the generated migration in `migrations/`:
 
 ```sql
 -- +goose Up
@@ -146,176 +359,448 @@ CREATE TABLE products (
 DROP TABLE products;
 ```
 
-Apply the migration:
-
 ```bash
-andurel migration up
+andurel db migrate up
 ```
 
-**Generate the resource**:
+**2. Read the pattern and write the domain**
 
 ```bash
-# Generate model + controller + views + routes
-andurel generate resource Product
-
-# Or use shorthand
-andurel g resource Product
+andurel patterns show domain
 ```
 
-This creates:
-- `models/product.go` - Data model with CRUD methods
-- `controllers/products.go` - HTTP handlers for CRUD operations
-- `views/products_*.templ` - Template files for all CRUD views
-- Routes automatically registered in `router/routes/products.go`
+Create `domains/product.go` (package `domains`) and colocate the SQL in `domains/product.sql`:
 
-The generator also:
-- Creates Bun-backed model methods for CRUD operations
-- Creates a complete CRUD interface at `/products`
+```go
+// domains/product.go
+package domains
 
-**Custom table names**: If your table doesn't follow Rails naming conventions (model `Product` → table `products`):
+import (
+    "context"
+    "uuid"
+
+    "mortenvistisen/domains/internal/queries"
+
+    "github.com/mbvlabs/andurel/pkg/storage"
+    "github.com/mbvlabs/andurel/pkg/validation"
+)
+
+type Product struct {
+    ID   uuid.UUID `andurel:"id"`
+    Name string    `andurel:"name"`
+}
+
+func (p *Product) Validate() error {
+    b := validation.NewBuilder()
+    b.Required("name", p.Name)
+    return b.Err()
+}
+
+func (p Products) Find(ctx context.Context, id uuid.UUID) (Product, error) {
+    return storage.Row(p.queries.GetProduct[Product](ctx, id))
+}
+
+type Products struct{ queries *queries.Queries }
+
+func NewProducts(db storage.Connection) Products { return Products{queries: queries.New(db)} }
+
+func (p Products) InTx(tx storage.Tx) Products {
+    return Products{queries: queries.New(storage.Unwrap(tx))}
+}
+```
+
+Then construct it in `app/` (`products := domains.NewProducts(db)`) and pass it to the services and handlers that use it.
+
+**3. Generate the typed queries**
 
 ```bash
-# Map Product model to a custom table name
-andurel g resource Product --table products_catalog
+andurel sync queries
 ```
 
-**Individual components**:
+Narsilc globs `domains/**/*.sql` and writes `domains/internal/queries/`. Only `domains` may import that package. Domains share one flat package (one file per domain) — cross-domain behavior belongs in a service.
+
+`app/` builds a `storage.NewTransactor(db)` and each receiver, and passes them to services. A service that writes across domains runs the writes in one transaction with `storage.AtomicOps`, binding what it needs at the top of the callback:
+
+```go
+err := storage.AtomicOps(ctx, i.transactor, func(ctx context.Context, tx storage.Tx) error {
+    users, queue := i.users.InTx(tx), i.queue.InTx(tx)
+
+    user, err := users.Create(ctx, i.pepper, data)
+    if err != nil {
+        return err // rolls back
+    }
+    // Enqueued on the transaction: workers only see it if the user commits.
+    _, err = queue.Insert(ctx, jobs.WelcomeArgs{UserID: user.ID}, nil)
+    return err // nil commits
+})
+```
+
+Returning `nil` commits; returning an error or panicking rolls back. `storage.Tx` has no query methods, so services can join a transaction but never issue SQL; only `domains` unwraps it. `andurel verify` enforces the boundary and flags `i.users` used inside the callback.
+
+### Add A Handler And Route
+
+Handlers are thin HTTP adapters: `func(ctx context.Context) error`. Route data lives in `routes/`.
 
 ```bash
-# Generate only the model
-andurel g model Product
-
-# Generate controller with views
-andurel g controller Product --with-views
-
-# Generate views with controller
-andurel g view Product --with-controller
-
-# Refresh model after schema changes
-andurel g model Product --refresh
+andurel patterns show handler
+andurel patterns show route
 ```
+
+Define the route value in `routes/products.go`:
+
+```go
+package routes
+
+import "github.com/mbvlabs/andurel/pkg/routing"
+
+var ProductIndex = routing.NewSimpleRoute("/products", "products.index", "")
+```
+
+Register it in a handler:
+
+```go
+// handlers/product.go
+package handlers
+
+import (
+    "context"
+
+    "mortenvistisen/domains"
+    "mortenvistisen/routes"
+
+    "github.com/mbvlabs/andurel/pkg/anduin"
+    "github.com/mbvlabs/andurel/pkg/inertia"
+)
+
+type ProductHandler struct {
+    products domains.Products
+    renderer *inertia.Renderer
+}
+
+func NewProductHandler(products domains.Products, renderer *inertia.Renderer) ProductHandler {
+    return ProductHandler{products: products, renderer: renderer}
+}
+
+func (h ProductHandler) Register(rt *anduin.Router) {
+    rt.Route(routes.ProductIndex).Get(h.Index)
+}
+
+func (h ProductHandler) Index(ctx context.Context) error {
+    page, err := anduin.QueryInt(ctx, "page", 1)
+    if err != nil {
+        return anduin.BadRequest(err)
+    }
+    result, err := h.products.Paginate(ctx, int64(page), 25)
+    if err != nil {
+        return err
+    }
+    return h.renderer.Page(ctx, "Product/Index", inertia.Props{
+        "products":   result.Items,
+        "totalPages": result.TotalPages,
+    }).Render()
+}
+```
+
+A POST handler that renders a success page can set the browser URL to a
+GET-able route with `PageBuilder.URL`; it applies to the JSON and full-document
+responses alike:
+
+```go
+return h.renderer.Page(ctx, "User/Confirmation", props).
+    URL(routes.ConfirmationNew.URL()).
+    Render()
+```
+
+Wire it in `app/runtime.go` with constructor injection:
+
+```go
+products := domains.NewProducts(db)
+handlers.NewProductHandler(products, renderer).Register(router)
+```
+
+Refresh the frontend route helper afterward:
+
+```bash
+andurel sync routes --json
+```
+
+Never invent frontend URLs: import `resources/js/routes.ts` and use `routes.productIndex.path()` (relative) or `routes.productIndex()` (full URL after boot).
+
+Routes match on method too: a `POST` to a `GET`-only path returns `405` with the
+`Allow` header and the themed `Errors/NotFound` page (`handlers.MapError` maps
+`anduin.ErrMethodNotAllowed`). Register every method the resource accepts.
+
+### Add A Service
+
+Create a service when a use case spans multiple domains, needs a transaction, or coordinates persistence with email, the queue, or an external client.
+
+```bash
+andurel patterns show service
+```
+
+Services live in `services/`, take their dependencies as constructor arguments, and are wired in `app/`. Do not create a service for a pass-through wrapper around one domain method — call the domain directly from the handler.
 
 ### Setup Background Jobs
 
 This project uses [River](https://riverqueue.com/) for background job processing with PostgreSQL.
 
-**1. Define a job**
-
-Create a new job type in `queue/jobs/`:
+**1. Define a job** in `queue/jobs/`:
 
 ```go
 // queue/jobs/my_job.go
 package jobs
 
 type MyJobArgs struct {
-    UserID   string
-    Action   string
+    UserID string
+    Action string
 }
 
 func (MyJobArgs) Kind() string { return "my_job" }
 ```
 
-**2. Implement a worker**
-
-Create the worker in `queue/workers/`:
+**2. Implement a worker** in `queue/`:
 
 ```go
-// queue/workers/my_job.go
-package workers
+// queue/my_job.go
+package queue
 
 import (
     "context"
+
+    "github.com/riverqueue/river"
+
     "mortenvistisen/queue/jobs"
 )
 
-func ProcessMyJob(ctx context.Context, msg []byte) error {
-    // Your job logic here
-    // Unmarshal msg to jobs.MyJobArgs and process
+type MyJobWorker struct {
+    river.WorkerDefaults[jobs.MyJobArgs]
+}
+
+func (w *MyJobWorker) Work(ctx context.Context, job *river.Job[jobs.MyJobArgs]) error {
+    // Access job arguments: job.Args.UserID, job.Args.Action
     return nil
 }
 ```
 
-**3. Register the worker**
-
-Add your worker to `queue/workers/workers.go`:
+**3. Register the worker** in `NewWorkers` in `queue/workers.go`:
 
 ```go
-// Register in your queue setup
+river.AddWorker(workers, &MyJobWorker{})
 ```
 
-**4. Enqueue jobs**
-
-From anywhere in your application:
+**4. Enqueue jobs** from a service through its `storage.InsertQueue`. Inside `storage.AtomicOps`, enqueue on `i.queue.InTx(tx)` so the job only runs if the data commits:
 
 ```go
-import "mortenvistisen/queue/jobs"
+import (
+    "mortenvistisen/queue/jobs"
+)
 
-// Enqueue a job through your queue client
-err := queue.Enqueue(ctx, jobs.MyJobArgs{
+_, err := i.queue.Insert(ctx, jobs.MyJobArgs{
     UserID: "123",
     Action: "send_welcome_email",
-})
+}, nil)
 ```
-
 
 **Job Options**
 
-Customize job behavior:
-
 ```go
-// Configure retry behavior and priorities in your queue setup
+_, err := i.queue.Insert(ctx, jobs.MyJobArgs{
+    UserID: "123",
+}, &river.InsertOpts{
+    MaxAttempts: 5,
+    Priority:    1,
+    // The scaffold configures only the default queue. Add a named queue to
+    // cfg.Queues in config/queue.go before using it.
+    Queue:       river.QueueDefault,
+})
 ```
 
 ### Send Emails
 
-This project includes built-in email functionality with Mailpit for development testing.
+Email is authored as React Email components in `emails/` and exported to Go
+`text/template` files in `emails/templates/`. The exported templates are
+committed, so `go build`, tests and sending never need Node. Go owns the data:
+a struct in `emails/` declares `ToHTML`/`ToText` through the shared
+`templates.HTML`/`templates.Text` renderer, and `emails/previews.go` supplies
+fixture values for `andurel email render`. Go ignores the TSX sources and the
+`components/` and `generated/` directories because they hold no Go files.
 
-**1. Create an email template**
+**1. Create or edit the React Email component:**
 
-Add your template in `email/`:
+Use `style` objects with hex tokens from `emails/theme.ts` and physical padding
+only (`padding`, `padding-top`, ...). Never use `padding-inline`,
+`padding-block`, `oklch()` or `var()`, because Gmail, Outlook and Yahoo drop
+them. Use `andurel email render --watch --open` for the design loop: it renders
+through the real Go path and keeps `tmp/emails/index.html` live.
 
-```go
-// email/welcome.templ
-package email
+```tsx
+// emails/welcome-email.tsx
+import { Heading, Section, Text } from "react-email"
+import { Layout } from "./components/layout"
+import type { WelcomeEmailProps } from "./generated/props"
+import { theme } from "./theme"
 
-templ WelcomeEmail(userName string) {
-    @BaseLayout() {
-        <h1>Welcome, { userName }!</h1>
-        <p>Thank you for joining us.</p>
-    }
+export default function WelcomeEmail({ UserName }: WelcomeEmailProps) {
+  const sectionStyle = { padding: "48px 48px 24px 48px" }
+  const headingStyle = { color: theme.foreground, fontSize: 30, margin: 0 }
+  const textStyle = { color: theme.foreground, fontSize: 16, margin: "16px 0 0 0" }
+  return (
+    <Layout title="Welcome" preview="Thanks for joining us.">
+      <Section className="email-px" style={sectionStyle}>
+        <Heading as="h1" className="email-fg" style={headingStyle}>
+          Welcome, {UserName}!
+        </Heading>
+        <Text className="email-fg" style={textStyle}>
+          Thank you for joining us.
+        </Text>
+      </Section>
+    </Layout>
+  )
 }
 ```
 
-**2. Send the email**
+Add the matching Go struct and a `Preview` entry when you add a new email:
+
+```go
+// emails/welcome_email.go
+package emails
+
+type WelcomeEmail struct {
+    UserName string
+}
+
+func (w WelcomeEmail) ToHTML() (string, error) { return templates.HTML("welcome_email", w) }
+func (w WelcomeEmail) ToText() (string, error) { return templates.Text("welcome_email", w) }
+```
+
+**2. Regenerate and inspect:**
+
+`andurel sync emails` regenerates `emails/generated/props.ts` and
+`emails/generated/manifest.ts`, then runs the project's `email:export` script
+to write `emails/templates/welcome_email.{html,txt}.tmpl`. Commit both. `andurel build`
+and `andurel run` run the same sync automatically. Use
+`andurel email render --json` to inspect the actual HTML and text the
+application will send, or `andurel email render --watch --open` to keep the
+desktop, mobile, dark and text panes live while editing.
+
+**3. Send it in the background** from a service. `i.queue` is the service's
+`storage.InsertQueue`; inside `storage.AtomicOps` use `i.queue.InTx(tx)` when
+the email depends on data written in the same transaction:
 
 ```go
 import (
-    "mortenvistisen/config"
-    "mortenvistisen/email"
+    "fmt"
+
+    "github.com/mbvlabs/andurel/pkg/postmand"
+    "github.com/mbvlabs/andurel/pkg/storage"
+
+    "mortenvistisen/emails"
 )
 
-// Send an email
-data := email.TransactionalData{
-    From:    config.DefaultSenderSignature,
-    To:      []string{"user@example.com"},
-    Subject: "Welcome!",
-    Body:    WelcomeEmail("John Doe"),
+welcome := emails.WelcomeEmail{UserName: "John Doe"}
+data, err := postmand.Compose(
+    welcome,
+    "user@example.com",
+    i.defaultSenderSignature,
+    "Welcome!",
+)
+if err != nil {
+    return fmt.Errorf("render welcome email: %w", err)
 }
 
-err := email.SendTransactional(ctx, data, sender)
+_, err = i.queue.Insert(ctx, storage.SendTransactionalEmailArgs{Data: data}, nil)
 ```
 
-**3. Background email jobs**
+**Email Providers**
 
-For better performance, send emails asynchronously:
+`EMAIL_PROVIDER` selects the mail transport:
+
+- `mailpit` (default) sends to a local Mailpit server and is for development
+  only. The app refuses to start in production with this driver. Access the
+  web UI at `http://localhost:8025`.
+- `smtp` sends through a production SMTP relay. Set `SMTP_HOST` and
+  `SMTP_PORT` (default `587`), plus `SMTP_USERNAME` and `SMTP_PASSWORD` when
+  the relay requires authentication. `SMTP_TLS` accepts `starttls` (default),
+  `tls` for implicit TLS (usually port 465), or `none` for a local relay.
+- `ses` sends over the AWS SES API. Set `AWS_REGION` and, if needed,
+  `AWS_SES_CONFIGURATION_SET`. Provide `AWS_SES_ACCESS_KEY_ID` and
+  `AWS_SES_SECRET_ACCESS_KEY` together for static credentials, or use the
+  default AWS credential chain.
+- `log` logs each message at info level instead of delivering it. It is allowed
+  in production and is meant for local production-like runs and smoke tests
+  (see [Run Production Locally](#run-production-locally)).
+
+```bash
+EMAIL_PROVIDER=smtp
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=apikey
+SMTP_PASSWORD=secret
+SMTP_TLS=starttls
+```
+
+### Server-Side Rendering
+
+In production every page is server-rendered by default. Opt one page out with
+`CSR()`:
 
 ```go
-// Enqueue email job through your queue
+return h.renderer.Page(ctx, "Dashboard", inertia.Props{"name": "Ada"}).
+    CSR().
+    Render()
 ```
 
-**Development Testing**
+In development the renderer-wide default is off, so a bare `go run ./cmd/app`
+does not depend on the Vite SSR endpoint. Opt a page into development SSR per
+response:
 
-Emails are sent to Mailpit in development. Access the web UI at `http://localhost:8025` to view sent emails.
+```go
+return h.renderer.Page(ctx, "Dashboard", inertia.Props{"name": "Ada"}).
+    SSR().
+    Render()
+```
+
+In development, `pkg/inertia` posts the page to the Vite dev server's
+`/__inertia_ssr` endpoint, so `andurel run` (or `pnpm dev` alongside
+`go run ./cmd/app`) must be running. In production, `cmd/app` posts to
+`INERTIA_SSR_URL` and the `cmd/ssr` sidecar serves renders from
+`assets/dist/ssr/ssr.js`. The production SSR build bundles its dependencies
+(`ssr.noExternal`) so the embedded bundle runs without `node_modules`; the
+bundle is larger by design.
+
+`INERTIA_SSR_FAIL_FAST` defaults to `true`, and `.env.example` documents it as a
+commented-out opt-in. In production, fail-fast on means an SSR failure is a
+themed 500 and `/api/ready` stays unready while the sidecar is unreachable. In
+development and tests an SSR failure always falls back to client rendering
+(logged), so `go run ./cmd/app` and the app tests run without the Vite dev
+server. Uncomment `INERTIA_SSR_FAIL_FAST=false` only to opt into
+client-side-rendering fallback in production; with it off, every page is still
+attempted with SSR but an SSR failure falls back to client rendering, logs the
+error, and readiness does not gate on the sidecar. Error pages (validation errors, rate limits, 404/405/500) stay
+client-rendered unless their error mapping opts into SSR.
+
+### Run Production Locally
+
+Exercise the production code paths without Mailpit or an SMTP server:
+
+```bash
+pnpm build
+go build -o bin/app ./cmd/app
+go build -o bin/ssr ./cmd/ssr
+
+ENVIRONMENT=production EMAIL_PROVIDER=log ./bin/ssr &
+ENVIRONMENT=production EMAIL_PROVIDER=log ./bin/app
+```
+
+`EMAIL_PROVIDER=log` logs each message instead of sending it and is allowed in
+production; use it only for local production-like runs and smoke tests. Run the
+built binaries from the project root so `.env` is loaded. `cmd/ssr` embeds
+`assets/dist/ssr/ssr.js` and can also be started from an empty directory when
+the `INERTIA_*` settings come from the environment.
+`INERTIA_SSR_FAIL_FAST` defaults to `true`, so start the SSR
+sidecar before the app; `cmd/app` also logs a warning at boot when the sidecar's
+`/health` endpoint is unreachable, and `GET /api/ready` answers 503 until it is
+healthy.
 
 ### Schema Changes
 
@@ -323,37 +808,47 @@ When modifying your database schema:
 
 ```bash
 # 1. Create a migration
-andurel migration new add_email_to_users
+andurel generate migration add_email_to_users
 
-# 2. Edit the migration file
-# Add your ALTER TABLE statements
+# 2. Edit the migration file in migrations/
 
 # 3. Apply the migration
-andurel migration up
+andurel db migrate up
 
-# 4. Refresh affected models
-andurel g model User --refresh
+# 4. Regenerate queries for affected domains
+andurel sync queries
 ```
+
+If the entity fields changed, update the domain type first (the type is the source of truth) and regenerate.
+
 ### Customize Styling
 
-This project uses Tailwind CSS. Customize your theme in `css/themes.css`:
+This project uses Tailwind CSS v4 with shadcn-style CSS variables in `css/theme.css`:
 
 ```css
-@layer theme {
-  :root {
-    --color-primary: theme('colors.blue.600');
-    --color-secondary: theme('colors.gray.600');
-  }
+:root {
+  --primary: oklch(0.7029 0.1979 43.36);
+  --primary-foreground: oklch(0.1719 0.0105 67.03);
+  --accent: oklch(0.8913 0.1513 149.50);
+  --ring: oklch(0.4758 0.0184 176.39);
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-ring: var(--ring);
 }
 ```
 
-Add reusable wrapper classes in `css/components.css` under `@layer components`, then import or compose in your views.
-Use `examples/html/*.html` for snippet-based patterns (pure HTML + Datastar attributes).
-The development server automatically rebuilds CSS on changes.
+Use semantic utilities in Inertia pages (`bg-background`, `text-foreground`, `bg-primary`, `border-border`, `text-accent`, `ring-ring`). In hand-written CSS, use the raw tokens with `var()` (`var(--background)`, `var(--foreground)`, `var(--radius)`, and the rest of the `:root` set); `css/theme.css` is the only place that maps them to Tailwind colors. The development server rebuilds CSS on change.
 
 ## Environment Configuration
 
-Key environment variables (see `.env.example` for all options):
+Key environment variables (see `.env.example` for all options, or run
+`andurel inspect config --json` to list every key and default read by
+`config/*.go`):
 
 ```bash
 # Application
@@ -361,74 +856,261 @@ ENVIRONMENT=development
 HOST=localhost
 PORT=8080
 PROJECT_NAME=mortenvistisen
-DOMAIN=localhost:8080
+# Display name for titles and the shared siteName prop.
+SITE_NAME=Mortenvistisen
+HOST_PRIMARY=localhost:8080
 PROTOCOL=http
 
 # Database
 DB_KIND=postgres
 DB_HOST=127.0.0.1
 DB_PORT=5432
-DB_NAME=mortenvistisen_development
+DB_NAME=mortenvistisen
 DB_USER=postgres
 DB_PASSWORD=postgres
 DB_SSL_MODE=disable
 
 # Email (Mailpit for development)
+EMAIL_PROVIDER=mailpit
 MAILPIT_HOST=0.0.0.0
 MAILPIT_PORT=1025
-DEFAULT_SENDER_SIGNATURE=info@mortenvistisen.com
+# Production alternative: EMAIL_PROVIDER=smtp
+# SMTP_HOST=
+# SMTP_PORT=587
+# SMTP_USERNAME=
+# SMTP_PASSWORD=
+# SMTP_TLS=starttls
+# Unset, the sender is noreply@<HOST_PRIMARY without its port>.
+# DEFAULT_SENDER_SIGNATURE=noreply@localhost
 
 # Security (auto-generated during scaffolding)
 SESSION_KEY=<auto-generated>
 SESSION_ENCRYPTION_KEY=<auto-generated>
+SESSION_MAX_AGE=604800
+SESSION_COOKIE_DOMAIN=
 TOKEN_SIGNING_KEY=<auto-generated>
 PEPPER=<auto-generated>
+PREVIOUS_PEPPERS=
 
-# CSRF (Rails-style)
+# HTTP security
+CORS_ALLOWED_ORIGINS=
 CSRF_STRATEGY=header_only
 CSRF_TRUSTED_ORIGINS=
+HTTP_TRUSTED_PROXIES=
+# Set false to serve responses uncompressed.
+HTTP_COMPRESS=true
 
-# Cloudflare R2 article covers
-R2_ACCOUNT_ID=1e47e69178115fb8a1b60e498ac7f0a1
-R2_BUCKET=mbv-blog
-R2_PUBLIC_BASE_URL=https://media.mortenvistisen.com
-R2_COVER_PREFIX=covers
-R2_ACCESS_KEY_ID=
-R2_SECRET_ACCESS_KEY=
-R2_MAX_UPLOAD_BYTES=10485760
+# Inertia SSR (development uses Vite; production uses cmd/ssr).
+# Fail-fast is the default; uncomment only to opt into CSR fallback.
+# INERTIA_SSR_FAIL_FAST=false
 
 # Telemetry (optional)
 TELEMETRY_SERVICE_NAME=mortenvistisen
-TELEMETRY_SERVICE_VERSION=1.0.0
+# Unset, the service version is the version injected by andurel build (or 1.0.0 for local builds).
+# TELEMETRY_SERVICE_VERSION=
+LOG_LEVEL=INFO
 OTLP_LOGS_ENDPOINT=
 OTLP_METRICS_ENDPOINT=
 OTLP_TRACES_ENDPOINT=
 TRACE_SAMPLE_RATE=1.0
 ```
 
-## CSRF Protection
+## Session, CORS, And CSRF Protection
 
-CSRF protection is always enabled for HTML routes and uses Fetch Metadata to align with Rails behavior. API and asset routes skip CSRF checks.
+Application sessions and the cookie jar live in `middleware/` (policy) and
+`app/` (construction). A `kiks.Jar` is built by `newJar` in the
+composition root from `middleware.NewSessionCookie` and installed with
+`jar.Middleware()`. Handlers read and write bag cookies with `kiks.Get` /
+`kiks.Set` / `kiks.Destroy` (they return an error when the bag is missing, the
+type is unregistered, or the type is native-only — use the same pointer type you
+registered, e.g. `*middleware.Session`). The session payload is persisted by a
+cookie-backed `Store`. Cookies are `HttpOnly` with `SameSite=Lax` and `Path=/`.
+Production cookies also use `Secure`. `SESSION_MAX_AGE` is the lifetime in
+seconds and defaults to seven days (`604800`). Saving session state renews the
+expiration. Signing out destroys the session immediately. The cookie carries the
+user id and a `session_version`; `middleware.AuthOnly(users, hosts)` reloads the user on
+every request and rejects a missing user or a stale version, so a password
+change or admin demotion revokes existing sessions. A rejected admin visitor goes
+to the admin host's sign-in page; only verified administrators can sign in there.
+Handlers read the database-backed user (including `IsAdmin`) with
+`middleware.ViewerFrom(ctx)`.
 
-**Strategies** (`CSRF_STRATEGY`):
-- `header_only` (default): Unsafe requests must include the `Sec-Fetch-Site` header. Requests missing this header are rejected with `403`.
-- `header_or_legacy_token`: Allows legacy form tokens when `Sec-Fetch-Site` is missing. Forms must submit `_csrf` or send `X-CSRF-Token` header.
+Sign-in returns the visitor to where they were. When `AuthOnly` rejects a `GET`,
+it stores the request's host and path with its query in the encrypted, `HttpOnly`
+`ReturnTo` cookie (`middleware.NewReturnToCookie`). The cookie lasts
+`middleware.ReturnToMaxAge` seconds (600). A successful sign-in reads and
+clears the cookie. The stored path must pass `anduin.SafeLocalPath`, and the
+host must still be registered; otherwise sign-in uses the default destination
+for that host. Rejected `POST`, `PUT` and `DELETE` requests store nothing, and
+signing out clears the cookie.
+
+Session, return-target, and CSRF cookies are host-only. Leave
+`SESSION_COOKIE_DOMAIN` unset.
+
+CORS is provided by `anduin.CORS(CORSConfig)` and configured in
+`app/`. The global policy trusts only `CORS_ALLOWED_ORIGINS`, a
+comma-separated list of exact origins, and allows credentials. Host origins are
+deliberately absent: ordinary navigation may load another host's document or
+asset, but a sibling host must not read authenticated API responses made with
+the visitor's cookies. Wildcard origins are rejected when credentials are
+allowed.
+
+The Vite asset route (`/assets/dist/*`) has its own policy: `AllowOrigins: ["*"]`,
+`GET`/`HEAD`, and no credentials. Assets are public and fingerprinted, so any
+host may load them, but an uncredentialed wildcard cannot read user data. The
+global CORS middleware skips the asset prefix so the two policies never stack
+conflicting headers.
+
+CSRF is provided by `anduin.CSRF(CSRFConfig)`. Unsafe API requests bypass CSRF
+only when they carry a non-empty Bearer token and do not carry the application
+session cookie. Cookie-authenticated unsafe requests remain protected on every
+path. Safe requests under the Vite asset prefix skip CSRF entirely, so
+`/assets/dist/*` responses do not set `_csrf`; unsafe asset requests are never
+skipped.
+
+Requests through the CSRF middleware set the `_csrf` cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` in production). Safe methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`) are never checked. An unsafe request passes when its `Origin` header (or `Referer`, when `Origin` is absent) exactly matches a trusted origin. Otherwise the request must echo the `_csrf` cookie value in a token location, and a missing or mismatched token answers `403` with `CSRF token verification failed`.
+
+**Strategies** (`CSRF_STRATEGY`) choose where the token may be sent:
+- `header_only` (default): the token must be in the `X-CSRF-Token` header.
+- `header_or_legacy_token`: the token may be in the `X-CSRF-Token` header or in a `_csrf` form field, so a plain HTML form can post it.
 
 **Trusted origins**:
-- The base URL (`PROTOCOL` + `DOMAIN`) is always trusted automatically.
-- `CSRF_TRUSTED_ORIGINS` accepts a comma-separated list of additional origins (e.g., `https://api.example.com,https://admin.example.com`).
+- Admin requests trust only the configured `HOST_ADMIN` origin.
+- The primary host trusts configured app origins and accepts extra origins
+  through the comma-separated `CSRF_TRUSTED_ORIGINS` setting.
+
+CSRF trust is a write policy, not a read policy: it lets a same-site form post
+between app hosts through and does not grant cross-origin reads.
+
+Session and CSRF cookies are host-only (no `Domain` attribute).
+
+## Rate Limiting And Client IPs
+
+`anduin.RateLimit` counts every attempt per client IP per route in the
+injected `cache.Store` (use the Redis driver so replicas share counters). The
+auth endpoints — sign in, registration, email confirmation, and both password
+reset steps — allow 5 attempts per 10 minutes each. Over the limit the form is
+re-rendered with a `429` status, a `Retry-After` header, and an inline error.
+
+The client IP comes from `anduin.ClientIP`. By default it is the TCP peer
+address and forwarding headers are ignored. Behind a reverse proxy or load
+balancer, set `HTTP_TRUSTED_PROXIES` to the proxies' IPs or CIDRs (for example
+`10.0.0.0/8,fd00::/8`); `X-Forwarded-For` is then read right to left, skipping
+trusted hops. Without it, every visitor shares the proxy's bucket.
+
+## Multiple Domains
+
+This app declares `primary` and `admin`. The dashboard is at `/` on the admin
+host. Its content management routes also live on that host, which does not
+fall back to the public site's routes.
+
+To serve a second domain from the same process:
+
+1. Declare a host name in `config/hosts.go` as a constant and list it in `extraHostNames`, for example `const HostAdmin routing.HostName = "admin"` and `var extraHostNames = []routing.HostName{HostAdmin}`.
+2. `config.NewApp` reads `HOST_ADMIN` (`HOST_<NAME>` for each listed name). Unset, it defaults to `admin.` followed by `HOST_PRIMARY`. All domains are validated with the rest of the config, so a bad domain fails at config load.
+3. Bind each route value to its host with `routing.Host(config.HostAdmin)` in the route declaration. Register it with `rt.Route(route)`, which reads the host from the route:
+
+```go
+rt.Route(routes.AdminDashboard).Get(adminHandler.Dashboard)
+```
+
+   Do not register a host route with `rt.Get(route.Pattern(), ...)`: that serves it on the primary host whatever host it declares. `andurel verify` reports it (rule `route-host`).
+
+4. Choose what the domain does with paths its own routes do not match. This is required once the domain has routes; `Handler()` panics at boot otherwise:
+
+```go
+admin := rt.Host(config.HostAdmin)
+admin.FallbackToPrimary() // unmatched paths use the primary site's routes (assets, robots.txt)
+// or
+admin.Isolate()           // unmatched paths answer 404 on this domain
+```
+
+   `FallbackToPrimary` checks the domain's own routes first. Requests answered from the primary routes do not run the domain's middleware. A domain with no routes needs no call. Plain `andurel verify` does not statically check for missing host fallback policies. Run `andurel verify --with-tests` and ensure an application startup test runs to catch them; scoped or skipped tests may not exercise startup.
+
+5. Put per-domain middleware on the host. It runs after the global middleware and before each route's own middleware, and only for requests the domain answers from its own routes:
+
+```go
+admin.Use(middleware.AuthOnly(users, hosts)) // plus your own admin check
+```
+
+   Global middleware still runs for every request. Register a route's per-route middleware as the last argument to its `Get`/`Post` call.
+
+6. Register aliases (`www`, extra names) as additional hostnames for that `HostName` where needed.
+
+The reverse proxy must forward the public `Host` header unchanged. Matching tries the exact authority first, then the bare host, so a configured hostname without a port matches that host on every port, not only `:80` and `:443`. Configure an explicit `host:port` alias when only one port should match. Unknown hosts are served by the primary mux. Duplicate hostnames or aliases across `HostName`s fail at boot.
+
+**Exact root path**: a route whose path is `/` matches only `/`, on every host. A catch-all (for example a single-page app that serves every path) must be declared as `/*`:
+
+```go
+// before: a bare "/" caught every path
+var SPA = routing.NewSimpleRoute("/", "spa", "")
+
+// after
+var SPA = routing.NewSimpleRoute("/*", "spa", "")
+```
+
+**Host-aware middleware**: `anduin.RequestHost(ctx)` returns the `routing.HostName`
+the dispatcher resolved for the request, before global middleware runs. Matching
+is case-insensitive; aliases resolve to their `HostName`; a configured bare
+hostname also matches an explicit port; an unknown authority reports
+`routing.HostPrimary`. A configured host with no registered routes is still
+reported, while dispatch falls back to the primary mux. Branch host-specific
+policy on `RequestHost` instead of re-parsing `anduin.Request(ctx).Host` (the raw
+authority, not the configured name):
+
+```go
+router.Use(middleware.DenyFraming(config.HostAdmin))
+```
+
+`middleware.DenyFraming(hosts ...routing.HostName)` ships unwired in
+`middleware/`. It sets `X-Frame-Options: DENY` and
+`Content-Security-Policy: frame-ancestors 'none'` before the handler runs, so
+404s and 405s carry the headers too. Only the named hosts get the headers;
+called with no host names it does nothing.
+
+**Root document**: `resources/root.html` is rendered with standard-library
+`html/template` from `resources/root.go` and wired with
+`inertia.WithRoot(resources.Root)`. `inertia.RootData` supplies
+`.ProjectName`, `.Environment`, `.SSRHead`, `.PageScript`, `.AppMount`,
+`.SSRBody`, `.ViteHead`, and `.ViteBody`. The page JSON, SSR markup, mount
+element, and Vite tags are pre-rendered safe fragments: edit the surrounding
+markup, not their escaping. The root renderer has no request context, so
+request-dependent document variants belong in a page component or layout.
+
+**Cross-host links**: generated helpers return absolute URLs for host-bound
+routes, so use a plain `<a>` when the target host differs. An Inertia `<Link>`
+intercepts the click for an Inertia visit and expects a JSON page response from
+the same app; keep `<Link>` for same-host navigation.
+
+```tsx
+import { Link } from '@inertiajs/react'
+import { routes } from '@/routes'
+
+<Link href={routes.dashboard()}>Dashboard</Link>
+<a href={routes.adminDashboard()}>Admin</a>
+```
+
+Layout CSS and JS stay on the primary host unless those routes set `routing.Host(...)`. Layout `<link>` / `<script>` tags use `FullURL(hosts, ...)` so they always point at the asset host.
+
+`/api` stays on the primary host unless those routes set `routing.Host(...)`.
+
+Inertia Vite files stay on the primary host. Production tags from `pkg/inertia` use `ViteBuild.FullURL(hosts)` plus `crossorigin` so a secondary-host page loads the entry from primary. Vite production `base` is `'./'` so hashed chunks and fonts resolve against that script URL, not the page origin. Development keeps `base: '/assets/dist/'` and tags that hit `INERTIA_VITE_DEV_URL`.
+
+Inertia TypeScript helpers from `andurel sync routes` return full URLs for routes marked `routing.TypeScriptRoute()` (`routing.InertiaRoute()` is a deprecated alias). Boot configures origins once via the shared `hosts` prop (`configureRouteHosts` in `resources/js/app` / SSR entry), so `routes.homePage()` resolves to the correct host without per-call arguments. A full-URL helper throws until that configuration runs; use `routes.homePage.path()` when a relative path is required. A full-URL helper for a host with no configured origin returns the path only, as the Go helpers do; it never falls back to the primary origin. Call helpers at render time rather than caching `const url = routes.homePage()` at module scope: origins are configured after boot, and `andurel verify` reports such module-initialization calls. Run `andurel sync routes` after adding host-bound routes. Not-found handlers are registered on every configured host.
+
+To serve layout CSS/JS from `assets.example.com`, declare `const HostAssets routing.HostName = "assets"`, bind `HOST_ASSETS`, and put `routing.Host(config.HostAssets)` on those routes. There is no framework special case — it is another named host. For Inertia Vite, bind `ViteBuild` to that host too; `FullURL(hosts)` plus relative Vite `base` follow the script origin.
 
 **Client/testing tips**:
-- For unsafe requests in tests or custom clients, include `Sec-Fetch-Site: same-origin`.
-- When using `header_or_legacy_token`, submit `_csrf` with forms or send `X-CSRF-Token` header.
+- For unsafe requests in tests, send an `Origin` header that matches a trusted origin, or send the `_csrf` cookie value in `X-CSRF-Token`.
+- When using `header_or_legacy_token`, a form may submit `_csrf` instead of the header.
 
 ## Development Tips
 
 1. **Live Reload**: Use `andurel run` during development for automatic reloading
-2. **Type Safety**: Let Bun models and Templ catch errors at compile time
-3. **Database Console**: Use `andurel app console` for quick database queries
-4. **Hot Reload**: Changes to Go, Templ, or CSS automatically trigger rebuilds
-5. **Tailwind**: Use Tailwind's utility classes in your Templ templates
+2. **Type Safety**: Let narsilc-backed domains and the Go domain types catch errors at compile time
+3. **Database Console**: Use `andurel db console` for quick database queries
+4. **Hot Reload**: Changes to Go, the root document, CSS, or Vite trigger rebuilds
+5. **Tailwind**: Use Tailwind utility classes in Inertia pages
 
 ## Common Tasks
 
@@ -436,236 +1118,62 @@ CSRF protection is always enabled for HTML routes and uses Fetch Metadata to ali
 # Start development
 andurel run
 
-# Create a new resource
-andurel g resource Product
+# Read the pattern for the next layer
+andurel patterns show handler
 
 # Add a migration
-andurel migration new add_field_to_products
+andurel generate migration add_field_to_products
+andurel db migrate up
 
-# Run migrations
-andurel migration up
+# Regenerate queries after a schema or type change
+andurel sync queries
 
 # Access database console
-andurel app console
+andurel db console
+
+# Verify boundaries, formatting, and tests
+andurel verify
 
 # Run tests
 go test ./...
 ```
 
-## Integration Testing
+## Testing
 
-This project includes a built-in integration testing framework that makes it easy to test controllers and models with real database interactions.
+Every layer has a scaffold test to copy. Factories do not exist — build
+entities inline with the domain API.
 
-### Test Infrastructure
+### Domain Tests
 
-The framework provides:
-- **Automatic test database setup**: Uses [testcontainers](https://golang.testcontainers.org/) to spin up PostgreSQL in Docker
-- **Per-test databases**: Each test gets an isolated migrated database from a package-scoped PostgreSQL container
-- **Factory pattern**: Simple builders for creating test data with sensible defaults
+`domains/main_test.go` owns one `storagetest.Cluster` for the package and
+`domains/user_test.go` covers `Validate`, Create/Find and the duplicate-email
+conflict. Each test gets a clean migrated database from
+`testCluster.NewTestDB(t, migrations.Migrations, ".")` and builds its own
+receivers over it, so tests can run in parallel.
 
-### Writing Controller Tests
+### Handler Tests
 
-**1. Create a test file** (e.g., `controllers/products_controller_test.go`):
+`pkg/anduin/anduintest` builds an `httptest` server from real handler
+registrations, so tests exercise the same `anduin.Router` a production process
+does. `handlers/main_test.go` owns the package cluster and `testRenderer(t)`;
+`handlers/auth_test.go` renders the login page and re-renders it with errors for
+bad credentials.
 
-```go
-package controllers_test
+Named hosts are set up with `anduintest.WithHosts(hosts)` (or use
+`anduintest.WithRouterOptions` for other router options) and targeted per
+request with `anduintest.Header{Name: "Host", Value: "admin.example"}`. Go's
+client ignores an explicit `Host` header, so `anduintest` applies that option to
+`req.Host`.
 
-import (
-	"context"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"testing"
+### Integration Tests
 
-	"github.com/labstack/echo/v5"
-	"mortenvistisen/controllers"
-	"mortenvistisen/database"
-	"mortenvistisen/internal/storage"
-	"mortenvistisen/models"
-	"mortenvistisen/models/factories"
-)
-
-var testCluster *storage.TestCluster
-
-func TestMain(m *testing.M) {
-	ctx := context.Background()
-	var err error
-	testCluster, err = storage.NewTestCluster(ctx)
-	if err != nil {
-		panic(err)
-	}
-
-	code := m.Run()
-	if err := testCluster.Close(ctx); err != nil && code == 0 {
-		panic(err)
-	}
-	os.Exit(code)
-}
-
-func TestProducts_Create(t *testing.T) {
-	db := testCluster.NewTestDB(t, database.Migrations, "migrations")
-	controller := controllers.NewProducts(db)
-
-	// Create test request
-	e := echo.New()
-	req := httptest.NewRequest(http.MethodPost, "/products", nil)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-
-	// Test the controller action
-	err := controller.Create(c)
-	if err != nil {
-		t.Fatalf("Create failed: %v", err)
-	}
-
-	// Assert database state
-	products, err := models.AllProducts(c.Request().Context(), db.Executor())
-	if err != nil {
-		t.Fatalf("failed to query products: %v", err)
-	}
-
-	if len(products) != 1 {
-		t.Errorf("expected 1 product, got %d", len(products))
-	}
-}
-```
-
-### Creating Test Factories
-
-**1. Create a factory** in `models/factories/product_factory.go`:
-
-```go
-package factories
-
-import (
-	"mortenvistisen/models"
-)
-
-type ProductBuilder struct {
-	data models.CreateProductData
-}
-
-func Product() *ProductBuilder {
-	return &ProductBuilder{
-		data: models.CreateProductData{
-			Name:        "Test Product",
-			Description: "Test description",
-			Price:       "29.99",
-		},
-	}
-}
-
-func (b *ProductBuilder) WithName(name string) *ProductBuilder {
-	b.data.Name = name
-	return b
-}
-
-func (b *ProductBuilder) WithPrice(price string) *ProductBuilder {
-	b.data.Price = price
-	return b
-}
-
-func (b *ProductBuilder) Create(dbtx DBTX) models.Product {
-	product, err := models.CreateProduct(ctx, dbtx, b.data)
-	if err != nil {
-		panic(err)
-	}
-	return product
-}
-
-func (b *ProductBuilder) Build() models.CreateProductData {
-	return b.data
-}
-```
-
-**2. Use factories in tests**:
-
-```go
-func TestProducts_Show(t *testing.T) {
-	db := testCluster.NewTestDB(t, database.Migrations, "migrations")
-
-	// Create test data with default values
-	product := factories.Product().Create(db.Executor())
-
-	// Or customize specific fields
-	premiumProduct := factories.Product().
-		WithName("Premium Product").
-		WithPrice("99.99").
-		Create(db.Executor())
-
-	// Test your controller with the created data
-	// ...
-}
-```
-
-### Testing Patterns
-
-**Test database queries**:
-
-```go
-func TestFindProduct(t *testing.T) {
-	db := testCluster.NewTestDB(t, database.Migrations, "migrations")
-	product := factories.Product().Create(db.Executor())
-
-	found, err := models.FindProduct(context.Background(), db.Executor(), product.ID)
-	if err != nil {
-		t.Fatalf("FindProduct failed: %v", err)
-	}
-
-	if found.Name != product.Name {
-		t.Errorf("expected name %s, got %s", product.Name, found.Name)
-	}
-}
-```
-
-**Test with multiple records**:
-
-```go
-func TestPaginateProducts(t *testing.T) {
-	db := testCluster.NewTestDB(t, database.Migrations, "migrations")
-
-	// Create test data
-	for i := 0; i < 25; i++ {
-		factories.Product().Create(db.Executor())
-	}
-
-	// Test pagination
-	result, err := models.PaginateProducts(context.Background(), db.Executor(), 1, 10)
-	if err != nil {
-		t.Fatalf("PaginateProducts failed: %v", err)
-	}
-
-	if len(result.Products) != 10 {
-		t.Errorf("expected 10 products, got %d", len(result.Products))
-	}
-
-	if result.TotalCount != 25 {
-		t.Errorf("expected total count 25, got %d", result.TotalCount)
-	}
-}
-```
-
-**Test with related data**:
-
-```go
-func TestCreateOrder(t *testing.T) {
-	db := testCluster.NewTestDB(t, database.Migrations, "migrations")
-
-	// Create dependencies
-	user := factories.User().Create(db.Executor())
-	product := factories.Product().Create(db.Executor())
-
-	// Test order creation
-	order := factories.Order().
-		WithUserID(user.ID).
-		WithProductID(product.ID).
-		Create(db.Executor())
-
-	if order.UserID != user.ID {
-		t.Errorf("order user_id mismatch")
-	}
-}
-```
+`app/main_test.go` owns the package cluster and `testConfig(t)`,
+which takes its `storage.Config` from `storagetest.Cluster.NewTestDBWithConfig`.
+`app/runtime_test.go` boots the whole graph with `app.New` and
+calls `application.Handler`. The helpers load a project `.env` when present and fall
+back to fixed required values, so a fresh scaffold works without one. Each
+test constructs its own `routing.Hosts` value, so the runtime graph has no
+package-level mutable host registry.
 
 ### Running Tests
 
@@ -674,321 +1182,64 @@ func TestCreateOrder(t *testing.T) {
 go test ./...
 
 # Run tests in a specific package
-go test ./controllers
+go test ./domains/...
 
 # Run tests with coverage
 go test -cover ./...
 
 # Run a specific test
-go test ./controllers -run TestProducts_Create
+go test ./handlers -run TestUserIndex
 
 # Verbose output
 go test -v ./...
 ```
 
+`andurel verify --with-tests` runs `go test ./...` and reports skips without
+failing: a package that ran no tests is listed under the go test step's
+`skipped_packages`, and each `t.Skip` is listed under `skipped_tests` with its
+reason. A fresh scaffold skips these app tests in `app/runtime_test.go` until the
+frontend is built: the two Vite asset CORS and CSRF tests (`TestViteAssetsUsePublicCORS`,
+`TestViteAssetsSkipCSRFCookie`) need `assets/dist` output, and the three production
+readiness tests (`TestReadinessFailsWhenProductionSSRSidecarIsUnavailable`,
+`TestReadinessRecoversWithHealthySSRSidecar`, `TestReadinessIgnoresSSRWithExplicitCSRFallback`)
+and the built-assets Inertia visit test (`TestInertiaVisitsWithBuiltAssets`)
+need `assets/dist/vite/manifest.json`. Run `pnpm build` before the final
+`andurel verify --with-tests` evidence run, so these tests run instead of skipping.
+
 ### Test Database Setup
 
 **Prerequisites**: Docker must be running to use testcontainers.
 
-The test helper automatically:
-1. Starts a PostgreSQL container with `postgres:17-alpine`
-2. Creates an isolated database for each test
-3. Runs embedded migrations from `database.Migrations`
-4. Cleans up containers when tests complete
-
-**Note**: The first test run will download the PostgreSQL Docker image, which may take a moment.
-
-### Best Practices
-
-1. **Use per-test databases**: Call `testCluster.NewTestDB(t, database.Migrations, "migrations")` in each test
-2. **Use factories**: Create test data with factories instead of manual model creation
-3. **Test isolation**: Each test should be independent and not rely on other tests
-4. **Descriptive names**: Name tests clearly (e.g., `TestProducts_Create_WithInvalidData`)
-5. **Assert clearly**: Check both success cases and expected database state
-6. **Don't test frameworks**: Focus on your business logic, not Echo or Bun behavior
-
-## Extensions
-
-This project includes the following extensions:
-
-### css-components
-
-<!-- Extension-specific documentation will be added here -->
-
-
-### docker
-
-<!-- Extension-specific documentation will be added here -->
-
-
-### aws-ses
-
-This project uses Amazon SES (Simple Email Service) for sending transactional and marketing emails in production.
-
-#### Setup
-
-**1. AWS Configuration**
-
-You'll need an AWS account with SES configured:
-
-```bash
-# Verify your sender email address or domain in AWS SES Console
-# https://console.aws.amazon.com/ses/
-
-# Create IAM credentials with SES sending permissions
-# Required policy: AmazonSESFullAccess or custom policy with ses:SendEmail
-```
-
-**2. Environment Variables**
-
-Add these to your `.env` file:
-
-```bash
-# AWS SES Configuration
-AWS_REGION=us-east-1                      # Your AWS region
-AWS_SES_ACCESS_KEY_ID=your_access_key     # IAM access key
-AWS_SES_SECRET_ACCESS_KEY=your_secret     # IAM secret key
-AWS_SES_CONFIGURATION_SET=                # Optional: for open/click tracking
-```
-
-**3. Configuration Set (Optional)**
-
-For email tracking (opens, clicks), create a Configuration Set in AWS SES:
-
-1. Go to AWS SES Console → Configuration Sets
-2. Create a new configuration set
-3. Add event destinations (SNS, CloudWatch, Kinesis, etc.)
-4. Set `AWS_SES_CONFIGURATION_SET` environment variable
-
-#### Sending Transactional Emails
-
-Transactional emails are one-to-one messages like password resets, order confirmations, and account notifications.
-
-**Create an email template:**
-
-```go
-// email/order_confirmation.templ
-package email
-
-templ OrderConfirmation(orderID string, total string) {
-    @BaseLayout() {
-        <h1>Order Confirmed!</h1>
-        <p>Thank you for your order #{orderID}.</p>
-        <p>Total: {total}</p>
-    }
-}
-```
-
-**Send immediately (synchronous):**
-
-```go
-import "mortenvistisen/email"
-
-err := email.SendTransactional(ctx, email.TransactionalData{
-    To:      "customer@example.com",
-    Cc:      []string{"manager@example.com"},  // Optional
-    From:    "orders@yourapp.com",
-    Subject: "Order Confirmation",
-    Component: email.OrderConfirmation("12345", "$99.99"),
-    Attachments: []email.Attachment{  // Optional
-        {
-            Filename:    "invoice.pdf",
-            ContentType: "application/pdf",
-            Content:     pdfBytes,
-        },
-    },
-}, emailClient)
-```
-
-**Send via background queue (recommended):**
-
-```go
-import "mortenvistisen/queue/jobs"
-
-_, err := insertOnly.Client.Insert(ctx, jobs.SendTransactionalEmailArgs{
-    Data: email.TransactionalData{
-        To:      "customer@example.com",
-        From:    "orders@yourapp.com",
-        Subject: "Order Confirmation",
-        Component: email.OrderConfirmation("12345", "$99.99"),
-    },
-}, nil)
-```
-
-Benefits of queuing:
-- Non-blocking: Returns immediately without waiting for AWS SES
-- Automatic retries: Failed sends retry with exponential backoff
-- Better reliability: Survives temporary AWS outages
-- Observability: Track job status through River
-
-#### Sending Marketing Emails
-
-Marketing emails are bulk messages like newsletters, promotions, and announcements sent to multiple recipients.
-
-**Important:** Marketing emails must include an unsubscribe link to comply with email regulations (CAN-SPAM, GDPR).
-
-**Create a newsletter template:**
-
-```go
-// email/newsletter.templ
-package email
-
-templ Newsletter(recipientName string, unsubscribeURL string) {
-    @BaseLayout() {
-        <h1>Monthly Newsletter</h1>
-        <p>Hi {recipientName},</p>
-        <p>Here's what's new this month...</p>
-
-        <footer>
-            <a href={unsubscribeURL}>Unsubscribe</a>
-        </footer>
-    }
-}
-```
-
-**Send to multiple recipients (queued pattern):**
-
-```go
-import "mortenvistisen/queue/jobs"
-
-// Queue individual emails for each recipient
-recipients := []struct{
-    Email string
-    Name  string
-    ID    string
-}{
-    {Email: "user1@example.com", Name: "Alice", ID: "user-123"},
-    {Email: "user2@example.com", Name: "Bob", ID: "user-456"},
-}
-
-for _, recipient := range recipients {
-    unsubscribeURL := fmt.Sprintf("https://yourapp.com/unsubscribe/%s", recipient.ID)
-
-    _, err := insertOnly.Client.Insert(ctx, jobs.SendMarketingEmailArgs{
-        Data: email.MarketingData{
-            To:             []string{recipient.Email},
-            From:           "newsletter@yourapp.com",
-            Subject:        "Your Monthly Newsletter",
-            Component:      email.Newsletter(recipient.Name, unsubscribeURL),
-            UnsubscribeURL: unsubscribeURL,  // Required!
-            Tags:           []string{"newsletter", "monthly"},
-            TrackOpens:     true,   // Requires Configuration Set
-            TrackClicks:    true,   // Requires Configuration Set
-        },
-    }, nil)
-
-    if err != nil {
-        // Handle error (log, retry, etc.)
-        continue
-    }
-}
-```
-
-**Why queue individual emails?**
-
-- **Personalization**: Each recipient gets customized content (name, preferences, etc.)
-- **Tracking**: Individual delivery status and bounce tracking per recipient
-- **Rate limiting**: AWS SES has sending limits; queuing prevents hitting them
-- **Retries**: Failed emails retry automatically without affecting successful sends
-- **Unsubscribe compliance**: Each email has a unique unsubscribe link
-
-#### Email Tracking
-
-Enable open and click tracking by configuring a Configuration Set in AWS SES:
-
-```go
-// Tracking is enabled per email
-Data: email.MarketingData{
-    // ... other fields
-    TrackOpens:  true,
-    TrackClicks: true,
-}
-```
-
-**View tracking data:**
-- Configure event destinations in your AWS SES Configuration Set
-- Send events to CloudWatch, SNS, or Kinesis
-- Build dashboards to visualize open/click rates
-
-#### Testing in Development
-
-During development, emails are sent to Mailpit instead of AWS SES:
-
-```bash
-# Mailpit configuration (automatically used in development)
-MAILPIT_HOST=0.0.0.0
-MAILPIT_PORT=1025
-```
-
-View test emails at `http://localhost:8025`
-
-To test with real AWS SES in development:
-
-1. Use the `aws-ses` extension
-2. Set `ENVIRONMENT=production` or configure your app to use AWS SES in dev
-3. Ensure your AWS credentials are valid
-
-#### Error Handling
-
-AWS SES provides detailed error information:
-
-```go
-err := email.SendTransactional(ctx, data, emailClient)
-if err != nil {
-    if email.IsValidationError(err) {
-        // Invalid email address, missing required fields, etc.
-        // Don't retry - fix the data
-        log.Error("Invalid email data", "error", err)
-    } else if email.IsTemporaryError(err) {
-        // AWS throttling, service unavailable, etc.
-        // Safe to retry
-        log.Warn("Temporary email error, will retry", "error", err)
-    } else if email.IsPermanentError(err) {
-        // Account suspended, domain not verified, etc.
-        // Don't retry - requires AWS console action
-        log.Error("Permanent email error", "error", err)
-    }
-}
-```
-
-The background queue automatically handles retries for temporary errors and cancels jobs with validation or permanent errors.
-
-#### AWS SES Limits
-
-Be aware of AWS SES sending limits:
-
-- **Sandbox**: 200 emails/day, verified recipients only
-- **Production**: Request limit increase (up to millions/day)
-- **Rate limit**: 14 emails/second (default, can be increased)
-
-Request production access: AWS SES Console → Account Dashboard → Request Production Access
-
-#### Best Practices
-
-1. **Verify your domain**: Use domain verification instead of email verification for better deliverability
-2. **Use Configuration Sets**: Enable tracking and monitoring
-3. **Monitor bounce rates**: High bounce rates can hurt your sender reputation
-4. **Handle suppression lists**: AWS SES automatically suppresses bounced/complained addresses
-5. **Warm up your sending**: Gradually increase volume when starting with a new domain
-6. **Use templates**: Create reusable email templates in AWS SES for simple use cases
-7. **Queue emails**: Use background jobs for reliability and non-blocking sends
-
-#### Resources
-
-- [AWS SES Documentation](https://docs.aws.amazon.com/ses/)
-- [AWS SES Pricing](https://aws.amazon.com/ses/pricing/) - $0.10 per 1,000 emails
-- [SES Best Practices](https://docs.aws.amazon.com/ses/latest/dg/best-practices.html)
-- [Moving out of Sandbox](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html)
-
-
+`storagetest.Cluster` starts a PostgreSQL container and gives each test a clean
+migrated database. The domain, handler and integration packages each own one
+cluster through `storagetest.Main` in `TestMain`; without Docker it prints the
+reason and exits 0 so `go test ./...` and `andurel verify --with-tests` still
+pass.
+
+`storagetest` disables Ryuk so parallel packages do not reap each other's
+containers. `Cluster.Close` terminates its container, but a crashed or timed-out
+run can leave one labelled `dev.andurel.storagetest=true` behind.
+Later runs only auto-remove older containers with a matching Linux boot ID and
+PID namespace and a definitely absent owner PID. Legacy labels or unverifiable
+scopes are retained. Inspect with `docker ps -a --filter label=dev.andurel.storagetest=true`;
+verify the owner is inactive across hosts and PID namespaces before manual removal.
+
+**Best Practices**
+
+1. **Use per-test databases**: call `testCluster.NewTestDB(t, migrations.Migrations, ".")` in each test
+2. **Build entities inline** with the domain API; do not add factories
+3. **Test isolation**: each test should be independent and not rely on other tests
+4. **Descriptive names**: name tests clearly (e.g., `TestUsers_Create_WithInvalidData`)
+5. **Assert clearly**: check both success cases and expected database state
+6. **Don't test frameworks**: focus on your business logic, not `net/http` or narsilc behavior
 
 ## Learn More
 
 - [Andurel Documentation](https://github.com/mbvlabs/andurel)
-- [Echo Framework](https://echo.labstack.com/)
-- [Templ](https://templ.guide/)
-- [Datastar](https://data-star.dev/)
-- [goqite](https://github.com/maragudk/goqite)
+- [net/http](https://pkg.go.dev/net/http)
+- [Inertia.js](https://inertiajs.com/)
+- [html/template](https://pkg.go.dev/html/template) (the Inertia root document)
+- [River](https://riverqueue.com/)
 - [OpenTelemetry](https://opentelemetry.io/)
 
 ## Getting Help

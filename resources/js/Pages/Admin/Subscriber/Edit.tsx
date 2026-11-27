@@ -1,22 +1,13 @@
 import { Link, useForm } from '@inertiajs/react'
 
 import { SubscriberForm } from './SubscriberForm'
-import {
-  subscriberDateInputValue,
-  type SubscriberFormData,
-  type SubscriberItem,
-  type SubscriberValidationRules,
-} from './types'
+import { subscriberDateInputValue } from './types'
+import type { AdminSubscriberPayload, AdminSubscriberEditPageProps } from '@/types/payloads'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type EditProps = {
-  item: SubscriberItem
-  validationRules: SubscriberValidationRules
-}
-
-export default function Edit({ item, validationRules }: EditProps) {
-  const form = useForm<SubscriberFormData>({
+export default function Edit({ item, validationRules }: AdminSubscriberEditPageProps) {
+  const form = useForm<AdminSubscriberPayload>({
     email: String(item.Email ?? ''),
     subscribedAt: subscriberDateInputValue(item.SubscribedAt),
     referer: String(item.Referer ?? ''),
@@ -37,7 +28,7 @@ export default function Edit({ item, validationRules }: EditProps) {
             Update delivery details and verification status.
           </p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminSubscriberShow(item.ID)} />}>
+        <Button variant="outline" render={<Link href={routes.adminSubscriberShow.path(item.ID)} />}>
           View subscriber
         </Button>
       </header>
@@ -45,10 +36,10 @@ export default function Edit({ item, validationRules }: EditProps) {
       <SubscriberForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminSubscriberShow(item.ID)}
+        cancelHref={routes.adminSubscriberShow.path(item.ID)}
         submitLabel="Save changes"
         processingLabel="Saving..."
-        onSubmit={() => form.put(routes.adminSubscriberUpdate(item.ID))}
+        onSubmit={() => form.put(routes.adminSubscriberUpdate.path(item.ID))}
       />
     </main>
   )

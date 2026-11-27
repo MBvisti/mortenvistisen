@@ -1,36 +1,59 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 
-	"github.com/caarlos0/env/v11"
+	"github.com/mbvlabs/andurel/pkg/env"
+	"github.com/mbvlabs/andurel/pkg/storage"
 )
 
-type Database struct {
-	Port         string `env:"DB_PORT"`
-	Host         string `env:"DB_HOST"`
-	Name         string `env:"DB_NAME"`
-	User         string `env:"DB_USER"`
-	Password     string `env:"DB_PASSWORD"`
-	DatabaseKind string `env:"DB_KIND"`
-	SslMode      string `env:"DB_SSL_MODE"`
-}
+const (
+	DefaultDatabaseKind            = "postgres"
+	DefaultDatabaseHost            = "127.0.0.1"
+	DefaultDatabasePort            = "5432"
+	DefaultDatabaseName            = "mortenvistisen"
+	DefaultDatabaseUser            = "postgres"
+	DefaultDatabasePassword        = "postgres"
+	DefaultDatabaseSSLMode         = "disable"
+	DefaultDatabaseApplicationName = "mortenvistisen"
+)
 
-func (d Database) GetDatabaseURL() string {
-	return fmt.Sprintf("%s://%s:%s@%s:%s/%s?sslmode=%s",
-		d.DatabaseKind, d.User, d.Password, d.Host, d.Port,
-		d.Name, d.SslMode,
+func NewDatabase() (storage.Config, error) {
+	e := env.New()
+	cfg := storage.DefaultConfig()
+	cfg.DatabaseKind = e.String("DB_KIND", DefaultDatabaseKind)
+	cfg.Host = e.String("DB_HOST", DefaultDatabaseHost)
+	cfg.Port = e.String("DB_PORT", DefaultDatabasePort)
+	cfg.Name = e.String("DB_NAME", DefaultDatabaseName)
+	cfg.User = e.String("DB_USER", DefaultDatabaseUser)
+	cfg.Password = e.String("DB_PASSWORD", DefaultDatabasePassword)
+	cfg.SSLMode = e.String("DB_SSL_MODE", DefaultDatabaseSSLMode)
+	cfg.ApplicationName = e.String("DB_APPLICATION_NAME", DefaultDatabaseApplicationName)
+	cfg.ConnectTimeout = e.Duration("DB_CONNECT_TIMEOUT", cfg.ConnectTimeout)
+	cfg.StatementCacheCapacity = e.Int(
+		"DB_STATEMENT_CACHE_CAPACITY",
+		cfg.StatementCacheCapacity,
 	)
-}
+	cfg.DescriptionCacheCapacity = e.Int(
+		"DB_DESCRIPTION_CACHE_CAPACITY",
+		cfg.DescriptionCacheCapacity,
+	)
+	cfg.MaxOpenConnections = e.Int("DB_MAX_OPEN_CONNECTIONS", cfg.MaxOpenConnections)
+	cfg.MaxIdleConnections = e.Int("DB_MAX_IDLE_CONNECTIONS", cfg.MaxIdleConnections)
+	cfg.ConnectionMaxLifetime = e.Duration(
+		"DB_CONNECTION_MAX_LIFETIME",
+		cfg.ConnectionMaxLifetime,
+	)
+	cfg.ConnectionMaxIdleTime = e.Duration(
+		"DB_CONNECTION_MAX_IDLE_TIME",
+		cfg.ConnectionMaxIdleTime,
+	)
+	cfg.OpenTelemetry = e.Bool("DB_OPEN_TELEMETRY", true)
 
-func newDatabaseConfig() Database {
-	dataCfg := Database{}
-
-	if err := env.ParseWithOptions(&dataCfg, env.Options{
-		RequiredIfNoDef: true,
-	}); err != nil {
-		panic(err)
+	if err := errors.Join(e.Err(), cfg.Validate()); err != nil {
+		return storage.Config{}, fmt.Errorf("config: database: %w", err)
 	}
 
-	return dataCfg
+	return cfg, nil
 }

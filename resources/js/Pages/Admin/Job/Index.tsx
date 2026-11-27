@@ -12,12 +12,8 @@ import {
   jobStateClass,
   jobStateLabel,
   jobStates,
-  type JobFilters,
-  type JobPagination,
-  type JobState,
-  type JobStats,
-  type JobSummary,
 } from './types'
+import type { AdminJobIndexPageProps, AdminJobFilters, AdminJobSummary } from '@/types/payloads'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -34,13 +30,6 @@ import {
 import { routes } from '@/routes'
 
 const jobIndexPollingProps = ['items', 'pagination', 'stats']
-
-type IndexProps = {
-  items: JobSummary[]
-  pagination: JobPagination
-  filters: JobFilters
-  stats: JobStats
-}
 
 function ClickableRow({
   href,
@@ -77,40 +66,43 @@ function ClickableRow({
   )
 }
 
-function pageHref(page: number, filters: JobFilters) {
+function pageHref(page: number, filters: AdminJobFilters) {
   const params = new URLSearchParams()
   params.set('page', String(page))
   if (filters.Search) params.set('search', filters.Search)
   if (filters.State) params.set('state', filters.State)
-  return `${routes.adminJobIndex()}?${params.toString()}`
+  return `${routes.adminJobIndex.path()}?${params.toString()}`
 }
 
-function lastActivity(job: JobSummary) {
+function lastActivity(job: AdminJobSummary) {
   return job.FinalizedAt ?? job.AttemptedAt ?? job.CreatedAt
 }
 
-export default function Index({ items, pagination, filters, stats }: IndexProps) {
+export default function Index({ items: jobItems, pagination, filters, stats }: AdminJobIndexPageProps) {
+  const items = jobItems ?? []
+  const byState = stats.ByState ?? {}
+  const stateCount = (state: string) => typeof byState[state] === 'number' ? byState[state] as number : 0
   const [search, setSearch] = useState(filters.Search)
   const [state, setState] = useState(filters.State)
   const activeCount =
-    stats.ByState.available +
-    stats.ByState.running +
-    stats.ByState.scheduled +
-    stats.ByState.retryable +
-    stats.ByState.pending
-  const attentionCount = stats.ByState.discarded + stats.ByState.cancelled
+    stateCount('available') +
+    stateCount('running') +
+    stateCount('scheduled') +
+    stateCount('retryable') +
+    stateCount('pending')
+  const attentionCount = stateCount('discarded') + stateCount('cancelled')
 
   const statCards = [
     { label: 'All jobs', value: stats.Total, description: 'Retained River records' },
     { label: 'Active', value: activeCount, description: 'Queued, scheduled, or running' },
-    { label: 'Running', value: stats.ByState.running, description: 'Currently being worked' },
+    { label: 'Running', value: stateCount('running'), description: 'Currently being worked' },
     { label: 'Needs attention', value: attentionCount, description: 'Discarded or cancelled' },
   ]
 
   function applyFilters(event: FormEvent) {
     event.preventDefault()
     router.get(
-      routes.adminJobIndex(),
+      routes.adminJobIndex.path(),
       { search: search.trim() || undefined, state: state || undefined },
       { preserveState: true, replace: true },
     )
@@ -119,7 +111,7 @@ export default function Index({ items, pagination, filters, stats }: IndexProps)
   function clearFilters() {
     setSearch('')
     setState('')
-    router.get(routes.adminJobIndex(), {}, { preserveState: true, replace: true })
+    router.get(routes.adminJobIndex.path(), {}, { preserveState: true, replace: true })
   }
 
   const hasFilters = Boolean(filters.Search || filters.State)
@@ -192,7 +184,7 @@ export default function Index({ items, pagination, filters, stats }: IndexProps)
                   value={jobState}
                   className="bg-popover text-popover-foreground"
                 >
-                  {jobStateLabel(jobState)} ({stats.ByState[jobState]})
+                  {jobStateLabel(jobState)} ({stateCount(jobState)})
                 </option>
               ))}
             </select>
@@ -226,7 +218,7 @@ export default function Index({ items, pagination, filters, stats }: IndexProps)
                 items.map((job) => (
                   <ClickableRow
                     key={job.ID}
-                    href={routes.adminJobShow(job.ID)}
+                    href={routes.adminJobShow.path(job.ID)}
                     label={`View job ${job.ID}`}
                   >
                     <TableCell className="max-w-80 pl-8">

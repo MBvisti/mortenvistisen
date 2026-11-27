@@ -2,251 +2,166 @@ package services
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
-	"log/slog"
+	"mime/multipart"
 	"time"
 
-	objectstorage "mortenvistisen/clients/storage"
-	"mortenvistisen/config"
-	"mortenvistisen/internal/storage"
-	"mortenvistisen/models"
-	"mortenvistisen/queue"
-	"mortenvistisen/queue/jobs"
+	"github.com/mbvlabs/andurel/pkg/storage"
+	"github.com/mbvlabs/andurel/pkg/validation"
+	"mortenvistisen/domains"
 )
 
-type Project struct {
-	db           storage.Pool
-	insertOnly   storage.InsertQueue
-	coverStore   objectstorage.CoverStore
-	maxCoverSize int64
+type ProjectService struct {
+	projects   domains.Projects
+	transactor storage.Transactor
+	media      *Media
 }
 
-func NewProject(
-	db storage.Pool,
-	insertOnly queue.InsertOnly,
-	coverStore objectstorage.CoverStore,
-	cfg config.Config,
-) Project {
-	return Project{
-		db:           db,
-		insertOnly:   &insertOnly,
-		coverStore:   coverStore,
-		maxCoverSize: cfg.R2.MaxUploadBytes,
-	}
+func NewProjectService(projects domains.Projects, transactor storage.Transactor, media *Media) ProjectService {
+	return ProjectService{projects: projects, transactor: transactor, media: media}
 }
 
-func (p Project) Create(
-	ctx context.Context,
-	data models.CreateProjectData,
-	cover, metaImage *Cover,
-) (models.ProjectEntity, error) {
-	_, uploaded, err := prepareAndUploadImages(
-		ctx,
-		p.coverStore,
-		p.maxCoverSize,
-		cover,
-		metaImage,
-		imageLinks{},
-		func(links imageLinks) error {
-			data.ImageLink = links.cover
-			data.MetaImageLink = links.meta
-			return data.Validate()
-		},
-	)
-	if err != nil {
-		return models.ProjectEntity{}, err
+func (s ProjectService) Create(ctx context.Context, item domains.Project, cover, meta *multipart.FileHeader) (domains.Project, error) {
+	return s.save(ctx, item, cover, meta, false, false, false)
+}
+func (s ProjectService) Update(ctx context.Context, item domains.Project, cover, meta *multipart.FileHeader, removeCover, removeMeta bool) (domains.Project, error) {
+	return s.save(ctx, item, cover, meta, removeCover, removeMeta, true)
+}
+func (s ProjectService) save(ctx context.Context, item domains.Project, cover, meta *multipart.FileHeader, removeCover, removeMeta, update bool) (domains.Project, error) {
+	if cover != nil && removeCover {
+		return domains.Project{}, validation.Field("cover", "conflict", "Choose a new cover or remove the existing cover, but not both.")
 	}
-	cleanupUploads := true
+	if meta != nil && removeMeta {
+		return domains.Project{}, validation.Field("metaImage", "conflict", "Choose a new social image or remove the existing social image, but not both.")
+	}
+	if update {
+		current, err := s.projects.Find(ctx, item.ID)
+		if err != nil {
+			return domains.Project{}, err
+		}
+		if !removeCover {
+			item.ImageLink = current.ImageLink
+		}
+		if !removeMeta {
+			item.MetaImageLink = current.MetaImageLink
+		}
+	}
+	placeholder := "https://example.com/upload"
+	if cover != nil {
+		item.ImageLink = &placeholder
+	}
+	if meta != nil {
+		item.MetaImageLink = &placeholder
+	}
+	if err := item.Validate(); err != nil {
+		return domains.Project{}, projectImageErrors(err)
+	}
+	var uploaded []string
+	cleanup := true
 	defer func() {
-		if cleanupUploads {
-			cleanupUploadedImages(ctx, p.coverStore, uploaded)
-		}
-	}()
-
-	tx, err := p.db.BeginTx(ctx, nil)
-	if err != nil {
-		return models.ProjectEntity{}, fmt.Errorf("begin project creation transaction: %w", err)
-	}
-	project, err := models.Project.Create(ctx, tx, data)
-	if err != nil {
-		_ = tx.Rollback()
-		return models.ProjectEntity{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		if p.shouldRetainAnyImage(ctx, project.ID, uploaded) {
-			cleanupUploads = false
-		}
-		return models.ProjectEntity{}, fmt.Errorf("commit project creation transaction: %w", err)
-	}
-	cleanupUploads = false
-	return project, nil
-}
-
-func (p Project) Update(
-	ctx context.Context,
-	data models.UpdateProjectData,
-	cover, metaImage *Cover,
-	removeCover, removeMetaImage bool,
-) (models.ProjectEntity, error) {
-	if removeCover && cover != nil {
-		return models.ProjectEntity{}, coverValidationError(
-			"conflict",
-			"Choose a new cover or remove the existing cover, but not both.",
-		)
-	}
-	if removeMetaImage && metaImage != nil {
-		return models.ProjectEntity{}, imageValidationError(
-			"metaImage",
-			"conflict",
-			"Choose a new social image or remove the existing social image, but not both.",
-		)
-	}
-
-	currentBeforeUpload, err := models.Project.Find(ctx, p.db.Executor(), data.ID)
-	if err != nil {
-		return models.ProjectEntity{}, fmt.Errorf("find project before image upload: %w", err)
-	}
-	links := imageLinks{
-		cover: currentBeforeUpload.ImageLink,
-		meta:  currentBeforeUpload.MetaImageLink,
-	}
-	if removeCover {
-		links.cover = sql.NullString{}
-	}
-	if removeMetaImage {
-		links.meta = sql.NullString{}
-	}
-	_, uploaded, err := prepareAndUploadImages(
-		ctx,
-		p.coverStore,
-		p.maxCoverSize,
-		cover,
-		metaImage,
-		links,
-		func(links imageLinks) error {
-			data.ImageLink = links.cover
-			data.MetaImageLink = links.meta
-			return data.Validate()
-		},
-	)
-	if err != nil {
-		return models.ProjectEntity{}, err
-	}
-	cleanupUploads := true
-	defer func() {
-		if cleanupUploads {
-			cleanupUploadedImages(ctx, p.coverStore, uploaded)
-		}
-	}()
-
-	tx, err := p.db.BeginTx(ctx, nil)
-	if err != nil {
-		return models.ProjectEntity{}, fmt.Errorf("begin project update transaction: %w", err)
-	}
-	current, err := models.Project.FindForUpdate(ctx, tx, data.ID)
-	if err != nil {
-		_ = tx.Rollback()
-		return models.ProjectEntity{}, fmt.Errorf("find project for update: %w", err)
-	}
-	if removeCover {
-		data.ImageLink = sql.NullString{}
-	} else if cover == nil {
-		data.ImageLink = current.ImageLink
-	}
-	if removeMetaImage {
-		data.MetaImageLink = sql.NullString{}
-	} else if metaImage == nil {
-		data.MetaImageLink = current.MetaImageLink
-	}
-	if err := data.Validate(); err != nil {
-		_ = tx.Rollback()
-		return models.ProjectEntity{}, mapImageValidation(err)
-	}
-
-	project, err := models.Project.Update(ctx, tx, data)
-	if err != nil {
-		_ = tx.Rollback()
-		return models.ProjectEntity{}, err
-	}
-	if !imageLinksEqual(current.ImageLink, project.ImageLink) {
-		if err := p.enqueueImageDeletion(ctx, tx.Tx, current.ID, current.ImageLink); err != nil {
-			_ = tx.Rollback()
-			return models.ProjectEntity{}, err
-		}
-	}
-	if !imageLinksEqual(current.MetaImageLink, project.MetaImageLink) {
-		if err := p.enqueueImageDeletion(
-			ctx,
-			tx.Tx,
-			current.ID,
-			current.MetaImageLink,
-		); err != nil {
-			_ = tx.Rollback()
-			return models.ProjectEntity{}, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		if p.shouldRetainAnyImage(ctx, project.ID, uploaded) {
-			cleanupUploads = false
-		}
-		return models.ProjectEntity{}, fmt.Errorf("commit project update transaction: %w", err)
-	}
-	cleanupUploads = false
-	return project, nil
-}
-
-func (p Project) enqueueImageDeletion(
-	ctx context.Context,
-	sqlTx *sql.Tx,
-	projectID int32,
-	link sql.NullString,
-) error {
-	if !link.Valid {
-		return nil
-	}
-	key, managed := p.coverStore.CoverKey(link.String)
-	if !managed {
-		return nil
-	}
-	if _, err := p.insertOnly.InsertTx(ctx, sqlTx, jobs.DeleteProjectCoverArgs{
-		ProjectID: projectID,
-		Key:       key,
-	}, nil); err != nil {
-		return fmt.Errorf("enqueue project image deletion: %w", err)
-	}
-	return nil
-}
-
-func (p Project) shouldRetainAnyImage(
-	ctx context.Context,
-	id int32,
-	uploaded []objectstorage.CoverObject,
-) bool {
-	if len(uploaded) == 0 {
-		return false
-	}
-	lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	project, err := models.Project.Find(lookupCtx, p.db.Executor(), id)
-	if err == nil {
-		for _, object := range uploaded {
-			if (project.ImageLink.Valid && project.ImageLink.String == object.URL) ||
-				(project.MetaImageLink.Valid && project.MetaImageLink.String == object.URL) {
-				return true
+		if cleanup {
+			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			for _, link := range uploaded {
+				_ = s.media.Delete(c, link)
 			}
 		}
-		return false
+	}()
+	if cover != nil {
+		link, err := s.media.Upload(ctx, "projects", cover)
+		if err != nil {
+			return domains.Project{}, projectImageErrors(err)
+		}
+		uploaded = append(uploaded, link)
+		item.ImageLink = &link
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return false
+	if meta != nil {
+		link, err := s.media.Upload(ctx, "projects", meta)
+		if err != nil {
+			if fields, ok := validation.As(err); ok {
+				mapped := append(validation.ValidationErrors(nil), fields...)
+				for i := range mapped {
+					if mapped[i].Field == "cover" {
+						mapped[i].Field = "metaImage"
+					}
+				}
+				return domains.Project{}, mapped
+			}
+			return domains.Project{}, err
+		}
+		uploaded = append(uploaded, link)
+		item.MetaImageLink = &link
 	}
-	slog.ErrorContext(
-		lookupCtx,
-		"could not determine whether project images were committed",
-		"project_id", id,
-		"error", err,
-	)
-	return true
+	var result domains.Project
+	err := storage.AtomicOps(ctx, s.transactor, func(ctx context.Context, tx storage.Tx) error {
+		projects := s.projects.InTx(tx)
+		if !update {
+			var err error
+			result, err = projects.Create(ctx, item)
+			return err
+		}
+		current, err := projects.FindForUpdate(ctx, item.ID)
+		if err != nil {
+			return err
+		}
+		if removeCover {
+			item.ImageLink = nil
+		} else if cover == nil {
+			item.ImageLink = current.ImageLink
+		}
+		if removeMeta {
+			item.MetaImageLink = nil
+		} else if meta == nil {
+			item.MetaImageLink = current.MetaImageLink
+		}
+		result, err = projects.Save(ctx, item)
+		if err != nil {
+			return err
+		}
+		for _, pair := range [][2]*string{{current.ImageLink, result.ImageLink}, {current.MetaImageLink, result.MetaImageLink}} {
+			if pair[0] != nil && (pair[1] == nil || *pair[0] != *pair[1]) {
+				if err := s.media.EnqueueDelete(ctx, tx, "projects", *pair[0]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// A failed commit can have succeeded on the server. Never delete an
+		// uploaded image if the row references it or its state is unknown.
+		if result.ID != 0 && len(uploaded) > 0 {
+			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			current, lookupErr := s.projects.Find(c, result.ID)
+			if lookupErr != nil && !errors.Is(lookupErr, domains.ErrNotFound) {
+				cleanup = false
+			}
+			for _, link := range uploaded {
+				if (current.ImageLink != nil && *current.ImageLink == link) || (current.MetaImageLink != nil && *current.MetaImageLink == link) {
+					cleanup = false
+				}
+			}
+		}
+		return domains.Project{}, projectImageErrors(err)
+	}
+	cleanup = false
+	return result, nil
+}
+
+func projectImageErrors(err error) error {
+	fields, ok := validation.As(err)
+	if !ok {
+		return err
+	}
+	mapped := append(validation.ValidationErrors(nil), fields...)
+	for i := range mapped {
+		switch mapped[i].Field {
+		case "imageLink":
+			mapped[i].Field = "cover"
+		case "metaImageLink":
+			mapped[i].Field = "metaImage"
+		}
+	}
+	return mapped
 }

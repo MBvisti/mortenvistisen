@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react'
 import { Link, type InertiaFormProps } from '@inertiajs/react'
 
-import type { SubscriberFormData, SubscriberValidationRules } from './types'
+import type { AdminSubscriberPayload, OperationsSubscriberValidationRules } from '@/types/payloads'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -18,13 +18,13 @@ function characterLength(value: string) {
   return Array.from(value).length
 }
 
-function findRule(rules: SubscriberValidationRules, field: string, code: string) {
+function findRule(rules: OperationsSubscriberValidationRules, field: keyof OperationsSubscriberValidationRules, code: string) {
   return rules[field]?.find((rule) => rule.code === code)
 }
 
 function ruleNumber(
-  rules: SubscriberValidationRules,
-  field: string,
+  rules: OperationsSubscriberValidationRules,
+  field: keyof OperationsSubscriberValidationRules,
   code: string,
   param: string,
 ) {
@@ -54,8 +54,8 @@ function MaximumLengthIndicator({ value, max }: { value: string; max: number }) 
 }
 
 type SubscriberFormProps = {
-  form: InertiaFormProps<SubscriberFormData>
-  validationRules: SubscriberValidationRules
+  form: InertiaFormProps<AdminSubscriberPayload>
+  validationRules: OperationsSubscriberValidationRules
   cancelHref: string
   submitLabel: string
   processingLabel: string

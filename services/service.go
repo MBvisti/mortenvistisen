@@ -1,15 +1,5 @@
-// Package services provides application services for business workflows.
+// Package services holds application use cases. Business rules and entity
+// validation live in domains. Writes that must commit together run inside
+// storage.AtomicOps, with receivers and the queue bound through InTx(tx).
+// Dependencies are wired explicitly in app.
 package services
-
-import "go.uber.org/fx"
-
-var Module = fx.Module(
-	"services",
-	fx.Provide(
-		NewArticle,
-		NewIdentity,
-		NewNewsletter,
-		NewProject,
-		NewSubscriberConfirmation,
-	),
-)

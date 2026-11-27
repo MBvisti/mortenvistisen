@@ -1,3 +1,4 @@
+import type { ProjectEditPageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { ProjectForm } from './ProjectForm'
@@ -11,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type EditProps = {
+type EditProps = ProjectEditPageProps & {
   item: ProjectItem
   validationRules: ProjectValidationRules
 }
@@ -46,7 +47,7 @@ export default function Edit({ item, validationRules }: EditProps) {
           </h1>
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminProjectShow(item.ID)} />}>
+        <Button variant="outline" render={<Link href={routes.adminProjectShow.path(item.ID)} />}>
           View project
         </Button>
       </header>
@@ -54,14 +55,14 @@ export default function Edit({ item, validationRules }: EditProps) {
       <ProjectForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminProjectShow(item.ID)}
+        cancelHref={routes.adminProjectShow.path(item.ID)}
         submitLabel="Save changes"
         processingLabel="Saving..."
         existingImageURL={String(item.ImageLink ?? '')}
         existingMetaImageURL={String(item.MetaImageLink ?? '')}
         onSubmit={() => {
           form.transform(toProjectMultipartData)
-          form.put(routes.adminProjectUpdate(item.ID), { forceFormData: true })
+          form.put(routes.adminProjectUpdate.path(item.ID), { forceFormData: true })
         }}
       />
     </main>

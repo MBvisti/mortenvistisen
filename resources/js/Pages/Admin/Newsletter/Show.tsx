@@ -1,3 +1,4 @@
+import type { NewsletterShowPageProps } from '@/types/payloads'
 import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -27,7 +28,7 @@ import { Input } from '@/components/ui/input'
 import { MarkdownContent } from '@/Components/MarkdownContent'
 import { routes } from '@/routes'
 
-type ShowProps = {
+type ShowProps = NewsletterShowPageProps & {
   item: NewsletterItem
 }
 
@@ -57,7 +58,7 @@ export default function Show({ item }: ShowProps) {
       return
     }
 
-    router.delete(routes.adminNewsletterDestroy(item.ID))
+    router.delete(routes.adminNewsletterDestroy.path(item.ID))
   }
 
   return (
@@ -81,10 +82,10 @@ export default function Show({ item }: ShowProps) {
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" render={<Link href={routes.adminNewsletterIndex()} />}>
+          <Button variant="outline" render={<Link href={routes.adminNewsletterIndex.path()} />}>
             Back to newsletters
           </Button>
-          <Button render={<Link href={routes.adminNewsletterEdit(item.ID)} />}>
+          <Button render={<Link href={routes.adminNewsletterEdit.path(item.ID)} />}>
             Edit newsletter
           </Button>
         </div>
@@ -99,7 +100,7 @@ export default function Show({ item }: ShowProps) {
             </CardHeader>
             <CardContent>
               {item.ImageLink ? (
-                <a href={item.ImageLink} target="_blank" rel="noreferrer" className="block">
+                <a href={item.ImageLink} target="_blank" rel="noopener" className="block">
                   <img
                     src={item.ImageLink}
                     alt={`Featured image for ${item.Title || 'this newsletter'}`}

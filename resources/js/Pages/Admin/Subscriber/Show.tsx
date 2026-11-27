@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
 
-import { formatSubscriberDate, type SubscriberItem } from './types'
+import { formatSubscriberDate } from './types'
+import type { AdminSubscriberShowPageProps } from '@/types/payloads'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,10 +21,6 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { routes } from '@/routes'
 
-type ShowProps = {
-  item: SubscriberItem
-}
-
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 border-b py-4 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6">
@@ -35,7 +32,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   )
 }
 
-export default function Show({ item }: ShowProps) {
+export default function Show({ item }: AdminSubscriberShowPageProps) {
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [sendingConfirmation, setSendingConfirmation] = useState(false)
   const canDelete = deleteConfirmation === 'DELETE'
@@ -51,12 +48,12 @@ export default function Show({ item }: ShowProps) {
       return
     }
 
-    router.delete(routes.adminSubscriberDestroy(item.ID))
+    router.delete(routes.adminSubscriberDestroy.path(item.ID))
   }
 
   function resendConfirmation() {
     router.post(
-      routes.adminSubscriberConfirmationCreate(item.ID),
+      routes.adminSubscriberConfirmationCreate.path(item.ID),
       {},
       {
         preserveScroll: true,
@@ -89,10 +86,10 @@ export default function Show({ item }: ShowProps) {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" render={<Link href={routes.adminSubscriberIndex()} />}>
+          <Button variant="outline" render={<Link href={routes.adminSubscriberIndex.path()} />}>
             Back to subscribers
           </Button>
-          <Button render={<Link href={routes.adminSubscriberEdit(item.ID)} />}>
+          <Button render={<Link href={routes.adminSubscriberEdit.path(item.ID)} />}>
             Edit subscriber
           </Button>
         </div>
@@ -119,7 +116,7 @@ export default function Show({ item }: ShowProps) {
                   <a
                     href={item.Referer}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener"
                     className="break-all text-primary underline-offset-4 hover:underline"
                   >
                     {item.Referer}

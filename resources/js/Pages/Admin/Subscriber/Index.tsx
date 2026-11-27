@@ -1,11 +1,8 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link, router } from '@inertiajs/react'
 
-import {
-  formatSubscriberDate,
-  type SubscriberItem,
-  type SubscriberPagination,
-} from './types'
+import { formatSubscriberDate } from './types'
+import type { AdminSubscriberIndexPageProps, AdminSubscriberBulkDestroyPayload } from '@/types/payloads'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,11 +36,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { routes } from '@/routes'
-
-type IndexProps = {
-  items: SubscriberItem[]
-  pagination: SubscriberPagination
-}
 
 function ClickableRow({
   href,
@@ -86,10 +78,11 @@ function stopRowNavigation(event: MouseEvent | KeyboardEvent) {
 }
 
 function pageHref(page: number) {
-  return `${routes.adminSubscriberIndex()}?page=${page}`
+  return `${routes.adminSubscriberIndex.path()}?page=${page}`
 }
 
-export default function Index({ items, pagination }: IndexProps) {
+export default function Index({ items: subscriberItems, pagination }: AdminSubscriberIndexPageProps) {
+  const items = subscriberItems ?? []
   const [selectedIDs, setSelectedIDs] = useState<Set<number>>(new Set())
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const visibleIDs = items.map((item) => item.ID)
@@ -137,8 +130,8 @@ export default function Index({ items, pagination }: IndexProps) {
       return
     }
 
-    router.delete(routes.adminSubscriberBulkDestroy(), {
-      data: { subscriberIds: [...selectedIDs] },
+    router.delete(routes.adminSubscriberBulkDestroy.path(), {
+      data: { subscriberIds: [...selectedIDs] } satisfies AdminSubscriberBulkDestroyPayload,
       preserveScroll: true,
       onSuccess: () => setSelectedIDs(new Set()),
     })
@@ -153,7 +146,7 @@ export default function Index({ items, pagination }: IndexProps) {
             Review and manage the audience receiving published article notifications.
           </p>
         </div>
-        <Button render={<Link href={routes.adminSubscriberNew()} />}>New subscriber</Button>
+        <Button render={<Link href={routes.adminSubscriberNew.path()} />}>New subscriber</Button>
       </header>
 
       <Card>
@@ -232,7 +225,7 @@ export default function Index({ items, pagination }: IndexProps) {
                 items.map((item) => (
                   <ClickableRow
                     key={item.ID}
-                    href={routes.adminSubscriberShow(item.ID)}
+                    href={routes.adminSubscriberShow.path(item.ID)}
                     label={`View subscriber ${item.Email}`}
                   >
                     <TableCell

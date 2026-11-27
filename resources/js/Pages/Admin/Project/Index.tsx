@@ -1,3 +1,4 @@
+import type { ProjectIndexPageProps } from '@/types/payloads'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -15,7 +16,7 @@ import {
 } from '@/components/ui/table'
 import { routes } from '@/routes'
 
-type IndexProps = {
+type IndexProps = ProjectIndexPageProps & {
   items: ProjectItem[]
 }
 
@@ -65,7 +66,7 @@ export default function Index({ items }: IndexProps) {
             Create, review, and publish portfolio projects.
           </p>
         </div>
-        <Button render={<Link href={routes.adminProjectNew()} />}>New project</Button>
+        <Button render={<Link href={routes.adminProjectNew.path()} />}>New project</Button>
       </header>
 
       <Card>
@@ -97,7 +98,7 @@ export default function Index({ items }: IndexProps) {
                 items.map((item) => (
                   <ClickableRow
                     key={item.ID}
-                    href={routes.adminProjectShow(item.ID)}
+                    href={routes.adminProjectShow.path(item.ID)}
                     label={`View project ${item.Title || 'Untitled project'}`}
                   >
                     <TableCell className="max-w-80 pl-8">

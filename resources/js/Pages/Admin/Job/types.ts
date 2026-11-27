@@ -11,67 +11,6 @@ export const jobStates = [
 
 export type JobState = (typeof jobStates)[number]
 
-export type JobSummary = {
-  ID: number
-  State: JobState
-  Attempt: number
-  MaxAttempts: number
-  AttemptedAt: string | null
-  CreatedAt: string
-  FinalizedAt: string | null
-  ScheduledAt: string
-  Priority: number
-  Kind: string
-  Queue: string
-}
-
-export type Job = {
-  ID: number
-  State: JobState
-  Attempt: number
-  MaxAttempts: number
-  AttemptedAt: string | null
-  AttemptedBy: string[]
-  CreatedAt: string
-  FinalizedAt: string | null
-  ScheduledAt: string
-  Priority: number
-  Args: unknown
-  Errors: Array<{
-    at: string
-    attempt: number
-    error: string
-    trace: string
-  }>
-  Kind: string
-  Metadata: unknown
-  Queue: string
-  Tags: string[]
-  UniqueKey: string
-  UniqueStates: JobState[]
-  CanRun: boolean
-  CanRestart: boolean
-  CanCancel: boolean
-  CanDelete: boolean
-}
-
-export type JobPagination = {
-  Page: number
-  PageSize: number
-  TotalCount: number
-  TotalPages: number
-}
-
-export type JobFilters = {
-  State: string
-  Search: string
-}
-
-export type JobStats = {
-  Total: number
-  ByState: Record<JobState, number>
-}
-
 const dateFormatter = new Intl.DateTimeFormat('en', {
   day: 'numeric',
   month: 'short',
@@ -89,7 +28,7 @@ export function formatJobDate(value: string | null) {
   return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date)
 }
 
-export function jobStateClass(state: JobState) {
+export function jobStateClass(state: string) {
   switch (state) {
     case 'completed':
       return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
@@ -108,6 +47,6 @@ export function jobStateClass(state: JobState) {
   }
 }
 
-export function jobStateLabel(state: JobState) {
+export function jobStateLabel(state: string) {
   return state.charAt(0).toUpperCase() + state.slice(1)
 }

@@ -1,16 +1,12 @@
 import { Link, useForm } from '@inertiajs/react'
 
 import { SubscriberForm } from './SubscriberForm'
-import type { SubscriberFormData, SubscriberValidationRules } from './types'
+import type { AdminSubscriberPayload, AdminSubscriberCreatePageProps } from '@/types/payloads'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type CreateProps = {
-  validationRules: SubscriberValidationRules
-}
-
-export default function Create({ validationRules }: CreateProps) {
-  const form = useForm<SubscriberFormData>({
+export default function Create({ validationRules }: AdminSubscriberCreatePageProps) {
+  const form = useForm<AdminSubscriberPayload>({
     email: '',
     subscribedAt: new Date().toISOString().slice(0, 10),
     referer: '',
@@ -31,7 +27,7 @@ export default function Create({ validationRules }: CreateProps) {
             Add a reader to the newsletter audience.
           </p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminSubscriberIndex()} />}>
+        <Button variant="outline" render={<Link href={routes.adminSubscriberIndex.path()} />}>
           Back to subscribers
         </Button>
       </header>
@@ -39,10 +35,10 @@ export default function Create({ validationRules }: CreateProps) {
       <SubscriberForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminSubscriberIndex()}
+        cancelHref={routes.adminSubscriberIndex.path()}
         submitLabel="Create subscriber"
         processingLabel="Creating..."
-        onSubmit={() => form.post(routes.adminSubscriberCreate())}
+        onSubmit={() => form.post(routes.adminSubscriberCreate.path())}
       />
     </main>
   )

@@ -1,3 +1,4 @@
+import type { ArticleIndexPageProps } from '@/types/payloads'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -20,7 +21,7 @@ import {
 } from '@/components/ui/table'
 import { routes } from '@/routes'
 
-type IndexProps = {
+type IndexProps = ArticleIndexPageProps & {
   items: ArticleItem[]
   pagination: ArticlePagination
   filters: ArticleFilters
@@ -65,7 +66,7 @@ function ClickableRow({
 function pageHref(page: number, status: string) {
   const params = new URLSearchParams({ page: String(page) })
   if (status) params.set('status', status)
-  return `${routes.adminArticleIndex()}?${params.toString()}`
+  return `${routes.adminArticleIndex.path()}?${params.toString()}`
 }
 
 export default function Index({ items, pagination, filters }: IndexProps) {
@@ -87,7 +88,7 @@ export default function Index({ items, pagination, filters }: IndexProps) {
             Create, review, and publish long-form content.
           </p>
         </div>
-        <Button render={<Link href={routes.adminArticleNew()} />}>New article</Button>
+        <Button render={<Link href={routes.adminArticleNew.path()} />}>New article</Button>
       </header>
 
       <Card>
@@ -106,7 +107,7 @@ export default function Index({ items, pagination, filters }: IndexProps) {
               <select
                 value={filters.Status}
                 onChange={(event) => router.get(
-                  routes.adminArticleIndex(),
+                  routes.adminArticleIndex.path(),
                   { status: event.target.value || undefined },
                   { preserveState: true, replace: true },
                 )}
@@ -144,7 +145,7 @@ export default function Index({ items, pagination, filters }: IndexProps) {
                 items.map((item) => (
                   <ClickableRow
                     key={item.ID}
-                    href={routes.adminArticleShow(item.ID)}
+                    href={routes.adminArticleShow.path(item.ID)}
                     label={`View article ${item.Title || 'Untitled article'}`}
                   >
                     <TableCell className="max-w-80 pl-8">

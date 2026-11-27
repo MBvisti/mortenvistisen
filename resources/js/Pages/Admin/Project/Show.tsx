@@ -1,3 +1,4 @@
+import type { ProjectShowPageProps } from '@/types/payloads'
 import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -27,7 +28,7 @@ import { Input } from '@/components/ui/input'
 import { MarkdownContent } from '@/Components/MarkdownContent'
 import { routes } from '@/routes'
 
-type ShowProps = {
+type ShowProps = ProjectShowPageProps & {
   item: ProjectItem
 }
 
@@ -57,7 +58,7 @@ export default function Show({ item }: ShowProps) {
       return
     }
 
-    router.delete(routes.adminProjectDestroy(item.ID))
+    router.delete(routes.adminProjectDestroy.path(item.ID))
   }
 
   return (
@@ -82,10 +83,10 @@ export default function Show({ item }: ShowProps) {
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" render={<Link href={routes.adminProjectIndex()} />}>
+          <Button variant="outline" render={<Link href={routes.adminProjectIndex.path()} />}>
             Back to projects
           </Button>
-          <Button render={<Link href={routes.adminProjectEdit(item.ID)} />}>
+          <Button render={<Link href={routes.adminProjectEdit.path(item.ID)} />}>
             Edit project
           </Button>
         </div>
@@ -106,7 +107,7 @@ export default function Show({ item }: ShowProps) {
                     <a
                       href={item.ProjectUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener"
                       className="break-all text-primary underline-offset-4 hover:underline"
                     >
                       {item.ProjectUrl}

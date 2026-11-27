@@ -1,37 +1,8 @@
-export type ProjectItem = {
-  ID: number
-  CreatedAt: string
-  UpdatedAt: string
-  Published: boolean
-  Title: string
-  Slug: string
-  StartedAt: string
-  Status: string
-  Description: string
-  MetaTitle: string
-  MetaDescription: string
-  ImageLink: string
-  MetaImageLink: string
-  Content: string
-  ProjectUrl: string
-}
+import type { ProjectItem, ProjectPayload, EditorialValidationRule } from '@/types/payloads'
 
-export type ProjectFormData = {
-  published: boolean
-  title: string
-  slug: string
-  startedAt: string
-  status: string
-  description: string
-  metaTitle: string
-  metaDescription: string
-  cover: File | null
-  removeCover: boolean
-  metaImage: File | null
-  removeMetaImage: boolean
-  content: string
-  projectUrl: string
-}
+export type { ProjectItem }
+export type ProjectFormData = ProjectPayload & { cover: File | null; metaImage: File | null }
+export type ProjectValidationRules = Record<string, EditorialValidationRule[]>
 
 export function toProjectMultipartData(data: ProjectFormData) {
   const { cover, metaImage, ...payload } = data
@@ -42,14 +13,6 @@ export function toProjectMultipartData(data: ProjectFormData) {
     metaImage,
   }
 }
-
-export type ValidationRule = {
-  code: string
-  message: string
-  params?: Record<string, unknown>
-}
-
-export type ProjectValidationRules = Record<string, ValidationRule[]>
 
 const dateFormatter = new Intl.DateTimeFormat('en', {
   day: 'numeric',

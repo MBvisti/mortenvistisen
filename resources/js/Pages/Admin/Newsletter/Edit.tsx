@@ -1,3 +1,4 @@
+import type { NewsletterEditPageProps } from '@/types/payloads'
 import { Link, useForm } from '@inertiajs/react'
 
 import { NewsletterForm } from './NewsletterForm'
@@ -10,7 +11,7 @@ import { toNewsletterMultipartData } from './types'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/routes'
 
-type EditProps = {
+type EditProps = NewsletterEditPageProps & {
   item: NewsletterItem
   validationRules: NewsletterValidationRules
 }
@@ -41,7 +42,7 @@ export default function Edit({ item, validationRules }: EditProps) {
           </h1>
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
-        <Button variant="outline" render={<Link href={routes.adminNewsletterShow(item.ID)} />}>
+        <Button variant="outline" render={<Link href={routes.adminNewsletterShow.path(item.ID)} />}>
           View newsletter
         </Button>
       </header>
@@ -49,14 +50,14 @@ export default function Edit({ item, validationRules }: EditProps) {
       <NewsletterForm
         form={form}
         validationRules={validationRules}
-        cancelHref={routes.adminNewsletterShow(item.ID)}
+        cancelHref={routes.adminNewsletterShow.path(item.ID)}
         submitLabel="Save changes"
         processingLabel="Saving..."
         existingImageURL={String(item.ImageLink ?? '')}
         existingMetaImageURL={String(item.MetaImageLink ?? '')}
         onSubmit={() => {
           form.transform(toNewsletterMultipartData)
-          form.put(routes.adminNewsletterUpdate(item.ID), { forceFormData: true })
+          form.put(routes.adminNewsletterUpdate.path(item.ID), { forceFormData: true })
         }}
       />
     </main>

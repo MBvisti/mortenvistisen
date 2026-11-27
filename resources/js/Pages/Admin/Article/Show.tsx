@@ -1,3 +1,4 @@
+import type { ArticleShowPageProps } from '@/types/payloads'
 import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -27,7 +28,7 @@ import { Input } from '@/components/ui/input'
 import { MarkdownContent } from '@/Components/MarkdownContent'
 import { routes } from '@/routes'
 
-type ShowProps = {
+type ShowProps = ArticleShowPageProps & {
   item: ArticleItem
 }
 
@@ -57,7 +58,7 @@ export default function Show({ item }: ShowProps) {
       return
     }
 
-    router.delete(routes.adminArticleDestroy(item.ID))
+    router.delete(routes.adminArticleDestroy.path(item.ID))
   }
 
   return (
@@ -81,10 +82,10 @@ export default function Show({ item }: ShowProps) {
           <p className="mt-2 truncate text-sm text-muted-foreground">/{item.Slug}</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" render={<Link href={routes.adminArticleIndex()} />}>
+          <Button variant="outline" render={<Link href={routes.adminArticleIndex.path()} />}>
             Back to articles
           </Button>
-          <Button render={<Link href={routes.adminArticleEdit(item.ID)} />}>Edit article</Button>
+          <Button render={<Link href={routes.adminArticleEdit.path(item.ID)} />}>Edit article</Button>
         </div>
       </header>
 
@@ -97,7 +98,7 @@ export default function Show({ item }: ShowProps) {
             </CardHeader>
             <CardContent>
               {item.ImageLink ? (
-                <a href={item.ImageLink} target="_blank" rel="noreferrer" className="block">
+                <a href={item.ImageLink} target="_blank" rel="noopener" className="block">
                   <img
                     src={item.ImageLink}
                     alt={`Featured image for ${item.Title || 'this article'}`}
@@ -157,9 +158,9 @@ export default function Show({ item }: ShowProps) {
                   {item.ReadTime > 0 ? `${item.ReadTime} minutes` : 'Not set'}
                 </Detail>
                 <Detail label="Tags">
-                  {item.Tags.length > 0 ? (
+                  {(item.Tags ?? []).length > 0 ? (
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
-                      {item.Tags.map((tag) => (
+                      {(item.Tags ?? []).map((tag) => (
                         <Badge key={tag.ID} variant="secondary">{tag.Title}</Badge>
                       ))}
                     </div>

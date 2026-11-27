@@ -1,3 +1,4 @@
+import type { NewsletterIndexPageProps } from '@/types/payloads'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { Link, router } from '@inertiajs/react'
 
@@ -19,7 +20,7 @@ import {
 } from '@/components/ui/table'
 import { routes } from '@/routes'
 
-type IndexProps = {
+type IndexProps = NewsletterIndexPageProps & {
   items: NewsletterItem[]
   pagination: NewsletterPagination
 }
@@ -61,7 +62,7 @@ function ClickableRow({
 }
 
 function pageHref(page: number) {
-  return `${routes.adminNewsletterIndex()}?page=${page}`
+  return `${routes.adminNewsletterIndex.path()}?page=${page}`
 }
 
 export default function Index({ items, pagination }: IndexProps) {
@@ -82,7 +83,7 @@ export default function Index({ items, pagination }: IndexProps) {
             Create, review, and publish newsletter content.
           </p>
         </div>
-        <Button render={<Link href={routes.adminNewsletterNew()} />}>New newsletter</Button>
+        <Button render={<Link href={routes.adminNewsletterNew.path()} />}>New newsletter</Button>
       </header>
 
       <Card>
@@ -116,7 +117,7 @@ export default function Index({ items, pagination }: IndexProps) {
                 items.map((item) => (
                   <ClickableRow
                     key={item.ID}
-                    href={routes.adminNewsletterShow(item.ID)}
+                    href={routes.adminNewsletterShow.path(item.ID)}
                     label={`View newsletter ${item.Title || 'Untitled newsletter'}`}
                   >
                     <TableCell className="max-w-80 pl-8">
